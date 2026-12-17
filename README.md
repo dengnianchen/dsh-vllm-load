@@ -18,14 +18,22 @@
   - 前缀缓存命中率：`vllm:prefix_cache_hits_total` / `vllm:prefix_cache_queries_total` 的增量比；
   - 每个 provider 保留最近一段采样，卡片内画 KV 缓存与生成速度的小趋势线。
 - **掉线保留**：已确认过的 vLLM 服务暂时不可达时，卡片保留上次数字并标记离线 / 鉴权失败 / 读取失败；服务恢复后重新变绿。
+- **ModelDeploy 网关数据源**：只暴露 `/v1/models`、没有 `/metrics` 的智能体中心网关，如果出现在 ModelDeploy 面板（默认 `http://s-20261119201317-nldqd.ailab-agentshared.pjh-service.org.cn/`）里，Host 会读取其 `/data`，按网关公网 host 与 provider 的 `baseURL` 自动匹配：
+  - 运行中 / 排队：`gateway.running_requests` / `gateway.queued_requests`；
+  - KV 缓存：运行副本 `kv_cache_usage` 的最高值；
+  - 生成吞吐：副本 `gen_tps` 之和；
+  - 输入吞吐：`pd_stages` 的 `input_tps` 之和（单体部署没有该字段时显示 `—`）；
+  - 前缀命中：PD 阶段累计 `cache_hits / cache_queries`，没有阶段数据时取运行副本 `cache_hit_rate` 的平均值；
+  - 卡片会标注 `ModelDeploy` 来源、副本数和匹配到的服务名。
+  匹配到 ModelDeploy 服务的 provider 不再请求 `/metrics`；其他 provider 仍按 `/metrics` + `/models` 自动发现。
 - **无指标后端**：`/models` 已声明 `owned_by=vllm`、但网关没有暴露 `/metrics` 的后端（例如只代理 `/v1/*` 的智能体中心端点）仍会以灰色「无指标」卡片列出，不计入在线数和合计；卡片说明指标端点状态，不影响推理。
 - **识别透明**：非 vLLM 或无法确认的已配置 provider 折叠在面板底部「其他已配置 provider」里，并显示未被纳入的原因（非 vLLM、需要凭据、无法连接等）。
-- **鉴权**：provider 配置了 `apiKeyEnv` 时，Host 通过 DSH 凭据服务解析（回退到进程环境变量），只用于请求 `/metrics` 和 `/models`；面板快照里不包含密钥。
+- **鉴权**：provider 配置了 `apiKeyEnv` 时，Host 通过 DSH 凭据服务解析（回退到进程环境变量），只用于请求 `/metrics` 和 `/models`；ModelDeploy 登录态用 `modelDeployCookieRef` 指向的凭据解析，只在 Host 侧放进 `Cookie` 请求头。面板快照和浏览器都不包含密钥或 Cookie。
 
 ## 安装
 
 ```sh
-dsh plugin --profile web install github:dengnianchen/dsh-vllm-load#v0.1.0-alpha.2
+dsh plugin --profile web install github:dengnianchen/dsh-vllm-load#v0.1.0-alpha.3
 ```
 
 或在 Web GUI 的 **Plugins** 页添加。**首次安装**（新包名）需要重启宿主；之后同包名升级通常热生效。
@@ -43,15 +51,33 @@ dsh plugin --profile web install github:dengnianchen/dsh-vllm-load#v0.1.0-alpha.
     historySize: 120      # 10–600，默认 120
     include: []           # 强制纳入看板的 route id（自动探测失败时用）
     exclude: []           # 永久排除的 route id
+    modelDeployUrl: http://s-20261119201317-nldqd.ailab-agentshared.pjh-service.org.cn
+                          # 默认值；设为 '' 可关闭 ModelDeploy 数据源
+    modelDeployCookieRef: MODELDEPLOY_COOKIE
+                          # ModelDeploy 登录 Cookie 的凭据引用（默认 MODELDEPLOY_COOKIE）
 ```
 
 - `include`：不依赖自动探测，直接按 vLLM 轮询 `/metrics`。适合服务启动较慢、或 `/metrics` 只挂在非默认路径的部署；若指标仍不可用，卡片会显示原因。注意：强制纳入后指标失败会按红色故障卡片展示，而不是灰色「无指标」。
 - `exclude`：连「其他已配置 provider」列表里也不显示。
+- `modelDeployUrl` / `modelDeployCookieRef`：`modelDeployUrl` 默认指向当前团队使用的 ModelDeploy 面板，设为空字符串即关闭；`modelDeployCookieRef` 默认 `MODELDEPLOY_COOKIE`，由 DSH 凭据服务解析，找不到时回退到宿主进程环境变量。
 - 面板里的 provider 名称取自 `providers.<id>.displayName`，没有则用 route id；模型名合并配置里的 `models` 与指标标签 `model_name`。
+
+## ModelDeploy 数据源配置
+
+插件的 ModelDeploy 数据源默认开启，但需要你提供一次登录 Cookie 引用：
+
+1. 在浏览器登录 ModelDeploy 面板，从请求头复制完整的 `Cookie` 值（形如 `name=value; other=value`，不是单个字段名）。
+2. 在 DSH 凭据存储里创建名为 `MODELDEPLOY_COOKIE` 的引用，或让 `dsh-web` 宿主进程的环境变量 `MODELDEPLOY_COOKIE` 带上该值。**不要写进 `cordis.patch.yml`、README 或对话中**。
+3. 等下一次刷新（默认 3 秒）或点面板右上角「刷新」。匹配到的智能体中心卡片会出现 `ModelDeploy` 标注和负载数字。
+
+登录态过期（ModelDeploy 页面提示约 7 天）后，面板会出现红色 `ModelDeploy 数据源读取失败：登录态无效 (HTTP 401)` 提示；更新同一个凭据引用即可恢复。如果引用还没配置，会显示黄色 `ModelDeploy 数据源未启用` 提示，此时其他 provider 仍会按 `/metrics` 正常工作。
+
+验证匹配使用的是 provider `baseURL` 的 host 与 ModelDeploy 服务的 `gateway.public_host` / `gateway.url` host；当前三个智能体中心端点（`s-20261214225723-gl4f9`、`s-20261206193123-mcdp2`、`s-20261207102340-lzwkr`）都能自动匹配。
 
 ## 数据来源与限制
 
 - **只识别 `llm-pi-ai` 的 provider**：当前读取 `@deepseek-ai/dsh-llm-pi-ai` 的 `providers` 字典；`deepseek-official` 这类单独适配器不在看板内。没有 `baseURL` 的目录 route（依赖 pi-ai 内置端点）不会被探测。
+- **ModelDeploy 依赖登录态**：它没有公开的只读 API，`/data` 需要浏览器登录 Cookie；因此必须配置 `modelDeployCookieRef`。Cookie 过期、账号退出或服务端重启后需要更新。插件不会自动读取浏览器 Cookie，也不会把 Cookie 发到浏览器。没有 `gateway.public_host` / `gateway.url` 的服务（例如 `-CC` 变体）不会与 provider 自动匹配。
 - **指标依赖 `/metrics`**：没有暴露 Prometheus 指标的 vLLM 版本只能看到灰色「无指标」卡片，无法显示负载数字。只识别最常见的 vLLM 指标名；老版本若指标名不同，需要在 `index.js` 的 `parseVllmMetrics` 中补映射。
 - **吞吐是两次采样的瞬时值**：第一轮采样后才有数字；服务重启导致计数器归零时，该轮吞吐显示 `—`，下一轮恢复。多 engine 时吞吐为总和，KV 缓存为最高 engine 的占用。
 - **Host 路由**：`GET /api/vllm-load/state[?force=1]`，只允许同源读取；`force=1` 立即触发一轮探测。该路由不写配置，也不暴露凭据。
@@ -60,7 +86,7 @@ dsh plugin --profile web install github:dengnianchen/dsh-vllm-load#v0.1.0-alpha.
 ## 开发
 
 ```sh
-npm test    # tests/host.test.mjs：指标解析、速率计算、配置钳制
+npm test    # tests/host.test.mjs：指标解析、速率计算、配置钳制、ModelDeploy 映射与 Cookie 请求
 npm run check
 ```
 
@@ -75,5 +101,6 @@ DSH_HOME="$SB" dsh plugin --profile web install /home/dengnianchen/projects/dsh-
 
 ## 版本
 
+- `0.1.0-alpha.3` — 新增可选的 ModelDeploy 数据源：通过 `modelDeployCookieRef` 指定的凭据读取 `/data`，按网关 host 自动匹配智能体中心等网关型 vLLM provider，映射运行 / 排队、KV 缓存、生成 / 输入吞吐与前缀命中率；未配置凭据或登录态失效时在面板顶部提示。新增 `modelDeployUrl`、`modelDeployCookieRef` 配置项。
 - `0.1.0-alpha.2` — 区分「指标不可用」与「服务故障」：`/models` 声明为 vLLM 但网关未暴露 `/metrics` 的后端显示灰色「无指标」卡片，不再误报为鉴权失败；只有曾经拿到过指标的服务掉线时才显示红色故障卡片。
 - `0.1.0-alpha.1` — 首个版本：左侧栏「模型负载」全局面板；自动发现 llm-pi-ai 中配置的 vLLM provider；展示运行 / 排队请求、KV 缓存、生成 / 输入吞吐、前缀缓存命中率与趋势；支持 include / exclude、掉线保留与底部未纳入说明。

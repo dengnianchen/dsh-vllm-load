@@ -8,6 +8,10 @@
  * normalized snapshot on the same-origin route
  *   GET /api/vllm-load/state[?force=1]
  *
+ * Gateway-style vLLM providers without a reachable `/metrics` can instead be
+ * joined to a ModelDeploy dashboard: the Host reads `/data` with a configured
+ * Cookie credential and matches services by the provider's gateway host.
+ *
  * The browser never talks to the model endpoints directly: credentials are
  * resolved on the Host, and no credential value reaches the Client.
  */
@@ -32,11 +36,14 @@ const OTHER_PROBE_INTERVAL_MS = 60_000
 const UNKNOWN_PROBE_INTERVAL_MS = 30_000
 /** How long a vLLM backend whose metrics endpoint is unavailable is left alone. */
 const NO_METRICS_PROBE_INTERVAL_MS = 15_000
+/** ModelDeploy dashboard that exposes the agent-center gateways' load. */
+const DEFAULT_MODEL_DEPLOY_URL = 'http://s-20261119201317-nldqd.ailab-agentshared.pjh-service.org.cn'
+const DEFAULT_MODEL_DEPLOY_COOKIE_REF = 'MODELDEPLOY_COOKIE'
 
 /**
  * Normalize the patch row's config; every value falls back to a safe default.
  * @param {unknown} raw - config supplied by the Loader.
- * @returns {{ refreshMs: number, timeoutMs: number, historySize: number, include: string[], exclude: string[] }} usable settings.
+ * @returns {{ refreshMs: number, timeoutMs: number, historySize: number, include: string[], exclude: string[], modelDeployUrl: string, modelDeployCookieRef: string }} usable settings.
  */
 export function normalizeConfig(raw) {
   const input = raw !== null && typeof raw === 'object' ? raw : {}
@@ -46,7 +53,28 @@ export function normalizeConfig(raw) {
     historySize: clampNumber(input.historySize, DEFAULT_HISTORY_SIZE, MIN_HISTORY_SIZE, MAX_HISTORY_SIZE),
     include: stringList(input.include),
     exclude: stringList(input.exclude),
+    modelDeployUrl: configUrl(input.modelDeployUrl, DEFAULT_MODEL_DEPLOY_URL),
+    modelDeployCookieRef: configRef(input.modelDeployCookieRef, DEFAULT_MODEL_DEPLOY_COOKIE_REF),
   }
+}
+
+/**
+ * Empty string disables the optional ModelDeploy source; omitted uses the default.
+ * @param {unknown} value - configured URL. @param {string} fallback - default URL. @returns {string} normalized base URL without a trailing slash.
+ */
+function configUrl(value, fallback) {
+  if (typeof value !== 'string') return fallback
+  const trimmed = value.trim()
+  if (trimmed === '') return ''
+  if (!/^https?:\/\//i.test(trimmed)) return ''
+  return trimmed.replace(/\/+$/, '')
+}
+
+/** @param {unknown} value - credential reference. @param {string} fallback - default. @returns {string} valid reference. */
+function configRef(value, fallback) {
+  if (typeof value !== 'string') return fallback
+  const trimmed = value.trim()
+  return REF_PATTERN.test(trimmed) ? trimmed : fallback
 }
 
 /** @param {unknown} value - candidate number. @param {number} fallback - default. @param {number} min - lower bound. @param {number} max - upper bound. @returns {number} clamped integer. */
@@ -375,10 +403,10 @@ function plainHeaders(value) {
  * Resolve a credential reference through the Host credential seam, falling
  * back to the launching environment when the seam is absent.
  * @param {import('@deepseek-ai/cordis').Context} ctx - Host context.
- * @param {string|undefined} ref - apiKeyEnv.
+ * @param {string|undefined} ref - credential reference name.
  * @returns {Promise<string|undefined>} secret value, never sent to the Client.
  */
-async function resolveApiKey(ctx, ref) {
+async function resolveCredential(ctx, ref) {
   if (typeof ref !== 'string' || !REF_PATTERN.test(ref)) return undefined
   const credentials = ctx.get('credentials')
   if (credentials !== undefined) {
@@ -520,6 +548,254 @@ function headersFor(provider, apiKey) {
   return headers
 }
 
+/** @param {unknown} value - candidate. @returns {number|null} finite number. */
+function numberOrNull(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null
+  if (typeof value === 'string' && value.trim() !== '') {
+    const parsed = Number(value)
+    return Number.isFinite(parsed) ? parsed : null
+  }
+  return null
+}
+
+/** @param {number[]} values - candidate numbers. @returns {number|null} sum, or null when none is finite. */
+function sumKnown(values) {
+  let total = 0
+  let seen = false
+  for (const value of values) {
+    if (typeof value !== 'number' || !Number.isFinite(value)) continue
+    total += value
+    seen = true
+  }
+  return seen ? total : null
+}
+
+/** @param {unknown} host - hostname (possibly with a port). @returns {string} lower-cased match key. */
+function normalizeHost(host) {
+  const value = String(host ?? '').trim().toLowerCase()
+  if (value === '') return ''
+  return value.replace(/:(80|443)$/, '')
+}
+
+/** @param {string} value - absolute URL. @returns {string} normalized host, or empty. */
+function hostFromUrl(value) {
+  if (typeof value !== 'string' || value.trim() === '') return ''
+  try {
+    return normalizeHost(new URL(value).host)
+  } catch {
+    return ''
+  }
+}
+
+/** @param {unknown} value - credential value entered for a Cookie header. @returns {string} usable header value. */
+function normalizeCookie(value) {
+  let cookie = String(value ?? '').trim()
+  if (/^cookie\s*:/i.test(cookie)) cookie = cookie.slice(cookie.indexOf(':') + 1).trim()
+  if ((cookie.startsWith('"') && cookie.endsWith('"')) || (cookie.startsWith("'") && cookie.endsWith("'"))) {
+    cookie = cookie.slice(1, -1).trim()
+  }
+  return /[\r\n]/.test(cookie) ? '' : cookie
+}
+
+/**
+ * Index ModelDeploy services by their public gateway host so a configured
+ * provider route can be joined to its deployment record.
+ * @param {unknown} services - `services` array from the dashboard `/data` payload.
+ * @returns {Map<string, object>} host -> service.
+ */
+export function indexModelDeployServices(services) {
+  const index = new Map()
+  if (!Array.isArray(services)) return index
+  for (const service of services) {
+    if (service === null || typeof service !== 'object') continue
+    const gateway = service.gateway !== null && typeof service.gateway === 'object' ? service.gateway : {}
+    const hosts = []
+    if (typeof gateway.public_host === 'string') hosts.push(normalizeHost(gateway.public_host))
+    if (typeof gateway.url === 'string') hosts.push(hostFromUrl(gateway.url))
+    for (const host of hosts) {
+      if (host !== '' && !index.has(host)) index.set(host, service)
+    }
+  }
+  return index
+}
+
+/**
+ * Convert one ModelDeploy service record into the same shape as a vLLM
+ * `/metrics` sample. Gateway counters provide running/queued requests,
+ * replicas provide KV usage, generation speed, and a single-mode prefix hit
+ * rate, while PD stages provide input throughput and a weighted hit rate.
+ * @param {object} service - one entry of the dashboard's `services` array.
+ * @returns {{ status: 'online'|'pending'|'offline'|'error', error?: string, data: object, serviceName?: string }} normalized load.
+ */
+export function modelDeployDataOf(service) {
+  const source = service !== null && typeof service === 'object' ? service : {}
+  const gateway = source.gateway !== null && typeof source.gateway === 'object' ? source.gateway : {}
+  const queue = gateway.queue_stats !== null && typeof gateway.queue_stats === 'object' ? gateway.queue_stats : {}
+  const replicas = Array.isArray(source.replicas)
+    ? source.replicas.filter(replica => replica !== null && typeof replica === 'object')
+    : []
+  const runningReplicas = replicas.filter(replica => replica.status === 'RUNNING')
+  const stages = source.pd_stages !== null && typeof source.pd_stages === 'object' && !Array.isArray(source.pd_stages)
+    ? Object.values(source.pd_stages).filter(stage => stage !== null && typeof stage === 'object')
+    : []
+
+  const running = numberOrNull(gateway.running_requests)
+    ?? numberOrNull(queue.running)
+    ?? sumKnown(replicas.map(replica => numberOrNull(replica.reqs_running)))
+  const waiting = numberOrNull(gateway.queued_requests)
+    ?? numberOrNull(queue.queued)
+    ?? sumKnown(replicas.map(replica => numberOrNull(replica.reqs_queued)))
+
+  const kvValues = (runningReplicas.length > 0 ? runningReplicas : replicas)
+    .map(replica => numberOrNull(replica.kv_cache_usage))
+    .filter(value => value !== null)
+  const kvCachePct = kvValues.length > 0 ? round(Math.max(...kvValues) * 100, 1) : null
+
+  const replicaGen = sumKnown(runningReplicas.map(replica => numberOrNull(replica.gen_tps)))
+  const stageGen = sumKnown(stages.map(stage => numberOrNull(stage.gen_tps)))
+  const genTps = replicaGen !== null ? round(replicaGen, 1) : stageGen !== null ? round(stageGen, 1) : null
+
+  const stageInput = sumKnown(stages.map(stage => numberOrNull(stage.input_tps)))
+  const promptTps = stageInput !== null ? round(stageInput, 1) : null
+
+  let prefixHitPct = null
+  const cacheHits = sumKnown(stages.map(stage => numberOrNull(stage.cache_hits)))
+  const cacheQueries = sumKnown(stages.map(stage => numberOrNull(stage.cache_queries)))
+  if (cacheHits !== null && cacheQueries !== null && cacheQueries > 0) {
+    prefixHitPct = round(Math.max(0, Math.min(100, (cacheHits / cacheQueries) * 100)), 1)
+  } else {
+    const rates = runningReplicas
+      .map(replica => numberOrNull(replica.cache_hit_rate))
+      .filter(value => value !== null)
+    if (rates.length > 0) {
+      const average = rates.reduce((sum, value) => sum + value, 0) / rates.length
+      prefixHitPct = round(Math.max(0, Math.min(1, average)) * 100, 1)
+    }
+  }
+
+  let status = 'online'
+  let error
+  if (source.deleting === true || source.shutdown === true) {
+    status = 'offline'
+    error = 'ModelDeploy 服务已停止'
+  } else if (gateway.status === 'running') {
+    status = 'online'
+  } else if (gateway.status === 'pending' || gateway.status === 'deploying') {
+    status = 'pending'
+  } else {
+    status = 'error'
+    error = typeof gateway.status === 'string' && gateway.status !== ''
+      ? `ModelDeploy 网关状态：${gateway.status}`
+      : 'ModelDeploy 未找到网关'
+  }
+
+  const models = [source.served_model_name, source.model_name]
+    .filter(value => typeof value === 'string' && value.trim() !== '')
+    .map(value => value.trim())
+  const serviceName = typeof source.name === 'string' ? source.name : undefined
+  return {
+    status,
+    ...(error === undefined ? {} : { error }),
+    serviceName,
+    data: {
+      running: running === null ? null : round(running, 2),
+      waiting: waiting === null ? null : round(waiting, 2),
+      kvCachePct,
+      genTps,
+      promptTps,
+      prefixHitPct,
+      awake: status === 'online' ? true : null,
+      engines: null,
+      models: [...new Set(models)],
+      replicas: numberOrNull(source.replica_count) ?? replicas.length,
+      source: 'modeldeploy',
+      serviceName,
+    },
+  }
+}
+
+/**
+ * Fetch the ModelDeploy dashboard snapshot with the configured Cookie
+ * credential. The cookie is resolved per request and never leaves the Host.
+ * @param {import('@deepseek-ai/cordis').Context} ctx - Host context.
+ * @param {{ modelDeployUrl: string, modelDeployCookieRef: string, timeoutMs: number }} settings - plugin settings.
+ * @returns {Promise<{ enabled: boolean, configured: boolean, ok: boolean, auth: boolean, error?: string, services: object[] }>} dashboard result.
+ */
+export async function fetchModelDeploy(ctx, settings) {
+  const baseUrl = typeof settings.modelDeployUrl === 'string' ? settings.modelDeployUrl : ''
+  if (baseUrl === '') {
+    return { enabled: false, configured: false, ok: true, auth: false, services: [] }
+  }
+  const ref = typeof settings.modelDeployCookieRef === 'string' ? settings.modelDeployCookieRef : DEFAULT_MODEL_DEPLOY_COOKIE_REF
+  const secret = await resolveCredential(ctx, ref)
+  if (secret === undefined) {
+    return {
+      enabled: true,
+      configured: false,
+      ok: false,
+      auth: false,
+      error: `凭据 ${ref} 未配置`,
+      services: [],
+    }
+  }
+  const cookie = normalizeCookie(secret)
+  if (cookie === '') {
+    return {
+      enabled: true,
+      configured: false,
+      ok: false,
+      auth: false,
+      error: `凭据 ${ref} 为空`,
+      services: [],
+    }
+  }
+  const result = await requestText(`${baseUrl}/data?t=${Date.now()}`, {
+    accept: 'application/json',
+    cookie,
+    'cache-control': 'no-cache',
+  }, Math.max(settings.timeoutMs ?? DEFAULT_TIMEOUT_MS, 8_000))
+  if (!result.ok) {
+    const auth = result.status === 401 || result.status === 403
+    return {
+      enabled: true,
+      configured: true,
+      ok: false,
+      auth,
+      error: auth ? `登录态无效 (HTTP ${result.status})` : result.error ?? `HTTP ${result.status}`,
+      services: [],
+    }
+  }
+  try {
+    const parsed = JSON.parse(result.text)
+    if (!Array.isArray(parsed?.services)) {
+      return {
+        enabled: true,
+        configured: true,
+        ok: false,
+        auth: false,
+        error: '返回格式无法识别（缺少 services）',
+        services: [],
+      }
+    }
+    return {
+      enabled: true,
+      configured: true,
+      ok: true,
+      auth: false,
+      services: parsed.services,
+    }
+  } catch (error) {
+    return {
+      enabled: true,
+      configured: true,
+      ok: false,
+      auth: false,
+      error: `JSON 解析失败：${errorText(error)}`,
+      services: [],
+    }
+  }
+}
+
 /**
  * Probe one configured provider and decide whether it is a vLLM server.
  * Confirmed vLLM routes stay confirmed, so a later outage is shown as offline
@@ -532,7 +808,7 @@ function headersFor(provider, apiKey) {
  * @returns {Promise<{ kind: 'vllm'|'other'|'unknown', data?: object, status?: string, error?: string, skipReason?: string, latencyMs?: number }>} probe outcome.
  */
 async function probeProvider(ctx, provider, record, settings, force) {
-  const apiKey = await resolveApiKey(ctx, provider.apiKeyEnv)
+  const apiKey = await resolveCredential(ctx, provider.apiKeyEnv)
   const headers = headersFor(provider, apiKey)
   const knownVllm = force || record.kind === 'vllm'
   /** Only a provider that has served a real metrics sample can become an outage card. */
@@ -629,6 +905,7 @@ function applyProbeResult(record, result, settings, at) {
       record.prev = { at, ...result.data.counters }
       const data = { ...result.data, ...rates }
       record.lastData = data
+      record.source = 'metrics'
       record.status = 'online'
       record.lastSuccessAt = at
       record.lastError = ''
@@ -653,6 +930,42 @@ function applyProbeResult(record, result, settings, at) {
   record.status = 'unknown'
   record.lastError = ''
   record.prev = null
+}
+
+/**
+ * Apply one ModelDeploy dashboard service to a record. The dashboard already
+ * computes throughput and hit rate, so no counter delta is needed.
+ * @param {object} record - mutable record.
+ * @param {ReturnType<typeof modelDeployDataOf>} mapped - normalized service load.
+ * @param {{ historySize: number }} settings - plugin settings.
+ * @param {number} at - timestamp.
+ */
+function applyModelDeployRecord(record, mapped, settings, at) {
+  record.kind = 'vllm'
+  record.source = 'modeldeploy'
+  record.lastProbeAt = at
+  record.prev = null
+  record.skipReason = ''
+  record.lastData = mapped.data
+  record.latencyMs = null
+  if (mapped.status === 'online') {
+    record.status = 'online'
+    record.lastError = ''
+    record.lastSuccessAt = at
+    record.history.push({
+      t: at,
+      running: mapped.data.running,
+      waiting: mapped.data.waiting,
+      kv: mapped.data.kvCachePct,
+      gen: mapped.data.genTps,
+      pre: mapped.data.promptTps,
+      hit: mapped.data.prefixHitPct,
+    })
+    while (record.history.length > settings.historySize) record.history.shift()
+  } else {
+    record.status = mapped.status
+    record.lastError = mapped.error ?? ''
+  }
 }
 
 /** @param {number[]} values - candidate numbers. @returns {number|null} maximum finite value. */
@@ -680,9 +993,10 @@ function sumFinite(values) {
  * @param {object} settings - normalized settings.
  * @param {number} configured - number of configured candidates.
  * @param {boolean} loading - whether the first poll has not finished.
+ * @param {object} modelDeploy - ModelDeploy source status for this poll.
  * @returns {object} snapshot.
  */
-function buildSnapshot(records, settings, configured, loading) {
+function buildSnapshot(records, settings, configured, loading, modelDeploy) {
   const providers = []
   const unconfirmed = []
   for (const record of records.values()) {
@@ -720,6 +1034,9 @@ function buildSnapshot(records, settings, configured, loading) {
       stale: data !== undefined && data !== null && record.status !== 'online',
       history: record.history.map(point => ({ ...point })),
       forced,
+      source: data?.source ?? record.source ?? null,
+      serviceName: data?.serviceName ?? null,
+      replicas: data?.replicas ?? null,
     })
   }
   const online = providers.filter(provider => provider.status === 'online')
@@ -734,6 +1051,13 @@ function buildSnapshot(records, settings, configured, loading) {
     configured,
     providers,
     unconfirmed,
+    modelDeploy: modelDeploy ?? {
+      enabled: settings.modelDeployUrl !== '',
+      configured: false,
+      ok: true,
+      auth: false,
+      cookieRef: settings.modelDeployCookieRef,
+    },
     totals: {
       providers: providers.length,
       online: online.length,
@@ -793,7 +1117,7 @@ function jsonResponse(status, body) {
 /**
  * Activate the Host half.
  * @param {import('@deepseek-ai/cordis').Context} ctx - Host plugin context.
- * @param {unknown} config - row config: refreshMs, timeoutMs, historySize, include, exclude.
+ * @param {unknown} config - row config: refreshMs, timeoutMs, historySize, include, exclude, modelDeployUrl, modelDeployCookieRef.
  */
 export function apply(ctx, config) {
   const settings = normalizeConfig(config)
@@ -804,6 +1128,10 @@ export function apply(ctx, config) {
   const run = async () => {
     try {
       const candidates = discoverProviders(ctx, settings)
+      const modelDeploy = await fetchModelDeploy(ctx, settings)
+      const servicesByHost = modelDeploy.ok && modelDeploy.enabled
+        ? indexModelDeployServices(modelDeploy.services)
+        : new Map()
       const next = new Map()
       for (const candidate of candidates) {
         let record = records.get(candidate.id)
@@ -813,6 +1141,7 @@ export function apply(ctx, config) {
             baseURL: candidate.baseURL,
             kind: 'unknown',
             status: 'unknown',
+            source: null,
             lastProbeAt: 0,
             lastSuccessAt: 0,
             latencyMs: null,
@@ -827,7 +1156,31 @@ export function apply(ctx, config) {
         next.set(candidate.id, record)
       }
       records = next
+      let matched = 0
       await Promise.all([...records.values()].map(async (record) => {
+        const service = servicesByHost.get(normalizeHost(record.provider.host))
+        if (service !== undefined) {
+          matched += 1
+          applyModelDeployRecord(record, modelDeployDataOf(service), settings, Date.now())
+          return
+        }
+        if (modelDeploy.enabled && !modelDeploy.ok && record.source === 'modeldeploy') {
+          record.status = modelDeploy.auth === true ? 'auth' : 'error'
+          record.lastError = `ModelDeploy: ${modelDeploy.error ?? '读取失败'}`
+          record.prev = null
+          return
+        }
+        if (modelDeploy.enabled && modelDeploy.ok && record.source === 'modeldeploy') {
+          // The service disappeared from the dashboard; fall back to direct metrics.
+          record.source = null
+          record.kind = 'unknown'
+          record.status = 'unknown'
+          record.lastError = ''
+          record.skipReason = ''
+          record.lastData = null
+          record.prev = null
+          record.history = []
+        }
         const forced = settings.include.includes(record.id)
         const now = Date.now()
         if (!forced && record.kind === 'other' && now - record.lastProbeAt < OTHER_PROBE_INTERVAL_MS) return
@@ -844,7 +1197,16 @@ export function apply(ctx, config) {
           record.prev = null
         }
       }))
-      snapshot = buildSnapshot(records, settings, candidates.length, false)
+      snapshot = buildSnapshot(records, settings, candidates.length, false, {
+        enabled: modelDeploy.enabled,
+        configured: modelDeploy.configured,
+        ok: modelDeploy.ok,
+        auth: modelDeploy.auth,
+        cookieRef: settings.modelDeployCookieRef,
+        error: modelDeploy.error,
+        services: modelDeploy.services.length,
+        matched,
+      })
     } catch (error) {
       snapshot = {
         ...snapshot,

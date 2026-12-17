@@ -31,6 +31,7 @@ window.__ModuleLoader__.load({
 .vll-refresh[data-busy="true"] svg{animation:vll-spin .9s linear infinite}
 @keyframes vll-spin{to{transform:rotate(360deg)}}
 .vll-banner{padding:9px 12px;border:.5px solid var(--dsw-alias-state-error-primary);border-radius:9px;background:color-mix(in srgb,var(--dsw-alias-state-error-primary) 8%,transparent);color:var(--dsw-alias-state-error-primary);font-size:12px;line-height:18px;overflow-wrap:anywhere}
+.vll-banner[data-tone="warn"]{border-color:var(--dsw-alias-state-warn-primary);background:color-mix(in srgb,var(--dsw-alias-state-warn-primary) 8%,transparent);color:var(--dsw-alias-state-warn-primary)}
 .vll-summary{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}
 .vll-sum-card{padding:13px 15px;border:.5px solid var(--dsw-alias-border-l1);border-radius:12px;background:var(--dsw-alias-bg-layer-1);min-width:0}
 .vll-sum-label{font-size:11.5px;line-height:16px;color:var(--dsw-alias-label-secondary);margin-bottom:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -49,6 +50,7 @@ window.__ModuleLoader__.load({
 .vll-card-title{font-size:15px;line-height:22px;font-weight:640;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .vll-card-route{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:10.5px;line-height:16px;color:var(--dsw-alias-label-secondary);background:var(--dsw-alias-bg-layer-2);padding:1px 6px;border-radius:5px;flex:none}
 .vll-card-host{font-size:11px;line-height:16px;color:var(--dsw-alias-label-secondary);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1 1 140px}
+.vll-card-source{font-size:10px;line-height:16px;padding:0 6px;border:.5px solid var(--dsw-alias-border-l2);border-radius:999px;color:var(--dsw-alias-label-secondary);flex:none;white-space:nowrap}
 .vll-card-status{font-size:11px;line-height:16px;color:var(--dsw-alias-label-secondary);flex:none;font-variant-numeric:tabular-nums}
 .vll-card-status[data-tone="ok"]{color:var(--dsw-alias-state-success-primary)}
 .vll-card-status[data-tone="warn"]{color:var(--dsw-alias-state-warn-primary)}
@@ -146,6 +148,7 @@ window.__ModuleLoader__.load({
     function statusLabel(status) {
       if (status === 'online') return '在线'
       if (status === 'no-metrics') return '无指标'
+      if (status === 'pending') return '启动中'
       if (status === 'auth') return '鉴权失败'
       if (status === 'offline') return '离线'
       if (status === 'error') return '读取失败'
@@ -155,7 +158,7 @@ window.__ModuleLoader__.load({
     /** @param {string} status - provider status. @returns {'ok'|'warn'|'idle'|'error'} dot tone. */
     function statusTone(status) {
       if (status === 'online') return 'ok'
-      if (status === 'no-metrics') return 'idle'
+      if (status === 'no-metrics' || status === 'pending') return 'idle'
       if (status === 'auth') return 'warn'
       return 'error'
     }
@@ -262,26 +265,30 @@ window.__ModuleLoader__.load({
       const waiting = provider.waiting
       const models = Array.isArray(provider.models) && provider.models.length > 0 ? provider.models.join(' · ') : '未声明模型'
       const engines = Number.isFinite(provider.engines) && provider.engines > 1 ? ` · ${provider.engines} engines` : ''
+      const replicas = Number.isFinite(provider.replicas) && provider.replicas > 0 ? ` · ${provider.replicas} 副本` : ''
       const sleeping = provider.awake === false ? ' · 休眠中' : ''
       const history = Array.isArray(provider.history) ? provider.history : []
+      const source = provider.source === 'modeldeploy' ? 'ModelDeploy' : null
+      const fallbackMessage = status === 'unknown' ? '尚未完成探测' : status === 'pending' ? '服务启动中' : '服务不可用'
       const errorLine = !online
-        ? (provider.error || (status === 'unknown' ? '尚未完成探测' : '服务不可用'))
+        ? (provider.error || fallbackMessage)
           + (provider.stale ? ' · 显示上次数据' : '')
           + (status === 'no-metrics' ? ' · 仅影响负载数据' : '')
         : ''
-      const errorClass = status === 'no-metrics' ? 'vll-card-note' : 'vll-card-error'
+      const errorClass = status === 'no-metrics' || status === 'pending' ? 'vll-card-note' : 'vll-card-error'
       return h('article', { className: 'vll-card' },
         h('div', { className: 'vll-card-head' },
           h('span', { className: 'vll-dot', 'data-tone': tone }),
           h('span', { className: 'vll-card-title', title: provider.displayName }, provider.displayName || provider.id),
           h('span', { className: 'vll-card-route' }, provider.id),
           h('span', { className: 'vll-card-host', title: provider.endpoint }, provider.host),
+          source === null ? null : h('span', { className: 'vll-card-source' }, source),
           h('span', { className: 'vll-card-status', 'data-tone': dataTone(tone) },
             statusLabel(status),
             Number.isFinite(provider.latencyMs) ? ` · ${provider.latencyMs} ms` : '',
           ),
         ),
-        h('div', { className: 'vll-models' }, models + engines + sleeping),
+        h('div', { className: 'vll-models' }, models + engines + replicas + sleeping),
         h('div', { className: 'vll-kpis' },
           h(Kpi, { label: '运行中', value: formatCount(provider.running), unit: '请求' }),
           h(Kpi, { label: '排队中', value: formatCount(waiting), unit: '请求', tone: Number.isFinite(waiting) && waiting > 0 ? 'warn' : undefined }),
@@ -395,6 +402,18 @@ window.__ModuleLoader__.load({
       const banner = error !== null
         ? `无法读取看板状态${data?.generatedAt ? '（保留上次数据）' : ''}：${error}`
         : data?.ok === false ? `看板刷新失败：${data.error ?? '未知错误'}` : null
+      const modelDeploy = data?.modelDeploy
+      let modelDeployBanner = null
+      let modelDeployTone = 'warn'
+      if (modelDeploy?.enabled === true && modelDeploy.ok === false) {
+        if (modelDeploy.configured === false) {
+          modelDeployBanner = `ModelDeploy 数据源未启用：请配置凭据 ${modelDeploy.cookieRef ?? 'MODELDEPLOY_COOKIE'}`
+          modelDeployTone = 'warn'
+        } else {
+          modelDeployBanner = `ModelDeploy 数据源读取失败：${modelDeploy.error ?? '未知错误'}`
+          modelDeployTone = 'error'
+        }
+      }
 
       return h('div', { className: 'vll-load' },
         h('style', null, CSS),
@@ -425,6 +444,9 @@ window.__ModuleLoader__.load({
             ),
           ),
           banner === null ? null : h('div', { className: 'vll-banner', role: 'status' }, banner),
+          modelDeployBanner === null
+            ? null
+            : h('div', { className: 'vll-banner', 'data-tone': modelDeployTone, role: 'status' }, modelDeployBanner),
           h('section', { className: 'vll-summary', 'aria-label': '负载总览' },
             h(SummaryCard, { label: '在线服务', value: `${formatCount(totals.online)}`, unit: `/ ${formatCount(totals.providers)}` }),
             h(SummaryCard, { label: '运行中请求', value: formatCount(totals.running) }),
