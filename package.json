@@ -1,0 +1,66 @@
+{
+  "name": "@dyapple/dsh-vllm-load",
+  "version": "0.1.0-alpha.1",
+  "description": "模型服务负载看板：在左侧栏全局面板实时展示已配置 vLLM provider 的运行/排队请求、KV 缓存、吞吐与前缀缓存命中率。",
+  "type": "module",
+  "main": "index.js",
+  "icon": "./icon.svg",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "LICENSE",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "check": "node --check index.js && node --check client.js",
+    "test": "node tests/host.test.mjs"
+  },
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "vllm",
+    "model-serving",
+    "load",
+    "dashboard"
+  ],
+  "license": "MIT",
+  "author": "Nianchen Deng <dengnianchen@msn.com>",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dengnianchen/dsh-vllm-load.git"
+  },
+  "homepage": "https://github.com/dengnianchen/dsh-vllm-load#readme",
+  "bugs": {
+    "url": "https://github.com/dengnianchen/dsh-vllm-load/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-sidebar",
+        "@deepseek-ai/dsh-client-ui-layout"
+      ]
+    }
+  }
+}

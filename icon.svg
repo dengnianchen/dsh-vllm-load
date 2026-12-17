@@ -1,0 +1,13 @@
+<svg width="36" height="36" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="vllmLoadGauge" x1="7" y1="26" x2="29" y2="9" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#4E9BFF" />
+      <stop offset="1" stop-color="#2B4CE8" />
+    </linearGradient>
+  </defs>
+  <path d="M6.5 25.5a11.5 11.5 0 0 1 23 0" stroke="url(#vllmLoadGauge)" stroke-width="3.2" stroke-linecap="round" />
+  <path d="M10.5 25.5a7.5 7.5 0 0 1 15 0" stroke="url(#vllmLoadGauge)" stroke-width="1.6" stroke-linecap="round" stroke-opacity="0.45" />
+  <path d="M18 25.5 23.7 15.9" stroke="#2B4CE8" stroke-width="1.8" stroke-linecap="round" />
+  <circle cx="18" cy="25.5" r="2.1" fill="#2B4CE8" />
+  <path d="M11 29.5h5M20 29.5h5" stroke="#8FA6DD" stroke-width="1.6" stroke-linecap="round" />
+</svg>

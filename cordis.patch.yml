@@ -1,0 +1,22 @@
+# @dyapple/dsh-vllm-load — live vLLM load dashboard in the left sidebar.
+#
+# The Host half discovers the LLM provider routes configured on the active
+# profile's llm-pi-ai entry, probes each endpoint's /metrics and /v1/models,
+# keeps the vLLM ones, and republishes one snapshot on the same-origin route
+# /api/vllm-load/state. The Client half registers a global panel (sidebar entry
+# + main body) that polls that route.
+#
+# This row deliberately ships NO `config`: defaults live in index.js and a
+# profile override can pin any of them without the plugin having to restart for
+# a pinned config to win. To override, add a matching row to the profile patch:
+#   - id: vllm-load
+#     name: '@dyapple/dsh-vllm-load'
+#     config:
+#       refreshMs: 3000       # 1000–60000, default 3000
+#       timeoutMs: 4000       # 1000–30000, default 4000
+#       historySize: 120      # 10–600, default 120
+#       include: []           # route ids to force into the dashboard
+#       exclude: []           # route ids to leave out
+- insert:
+    - id: vllm-load
+      name: '@dyapple/dsh-vllm-load'
