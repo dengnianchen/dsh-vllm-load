@@ -334,7 +334,7 @@ window.__ModuleLoader__.load({
       )
     }
 
-    /** Left-sidebar global-panel icon. */
+    /** Speedometer icon for the sidebar entry and the Settings section. */
     function PanelIcon(props) {
       const size = props?.size ?? 16
       return h('svg', {
@@ -346,9 +346,26 @@ window.__ModuleLoader__.load({
         focusable: 'false',
         style: { display: 'block' },
       },
-        h('rect', { x: 4, y: 13, width: 4, height: 7, rx: 1.2, fill: 'currentColor', opacity: 0.45 }),
-        h('rect', { x: 10, y: 9, width: 4, height: 11, rx: 1.2, fill: 'currentColor', opacity: 0.72 }),
-        h('rect', { x: 16, y: 5, width: 4, height: 15, rx: 1.2, fill: 'currentColor' }),
+        h('path', {
+          d: 'M4.8 17.2a7.2 7.2 0 0 1 14.4 0',
+          stroke: 'currentColor',
+          strokeWidth: 1.8,
+          strokeLinecap: 'round',
+        }),
+        h('path', {
+          d: 'M7.7 12.4l1.2.8M16.3 12.4l-1.2.8',
+          stroke: 'currentColor',
+          strokeWidth: 1.3,
+          strokeLinecap: 'round',
+          opacity: 0.55,
+        }),
+        h('path', {
+          d: 'M12 17.2 16.2 11',
+          stroke: 'currentColor',
+          strokeWidth: 1.8,
+          strokeLinecap: 'round',
+        }),
+        h('circle', { cx: 12, cy: 17.2, r: 1.55, fill: 'currentColor' }),
       )
     }
 
