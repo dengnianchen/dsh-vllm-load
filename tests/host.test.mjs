@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict'
+import http from 'node:http'
 import {
   computeRates,
+  fetchModelDeploy,
+  indexModelDeployServices,
   metricsUrlOf,
+  modelDeployDataOf,
   modelsUrlOf,
   normalizeConfig,
   parseVllmMetrics,
@@ -74,6 +78,8 @@ assert.deepEqual(normalizeConfig(undefined), {
   historySize: 120,
   include: [],
   exclude: [],
+  modelDeployUrl: 'http://s-20261119201317-nldqd.ailab-agentshared.pjh-service.org.cn',
+  modelDeployCookieRef: 'MODELDEPLOY_COOKIE',
 })
 assert.deepEqual(normalizeConfig({
   refreshMs: 10,
@@ -81,12 +87,130 @@ assert.deepEqual(normalizeConfig({
   historySize: 5,
   include: 'a, b, a',
   exclude: ['c', 'c', ''],
+  modelDeployUrl: 'http://127.0.0.1:19000/',
+  modelDeployCookieRef: 'MY_COOKIE',
 }), {
   refreshMs: 1000,
   timeoutMs: 30000,
   historySize: 10,
   include: ['a', 'b'],
   exclude: ['c'],
+  modelDeployUrl: 'http://127.0.0.1:19000',
+  modelDeployCookieRef: 'MY_COOKIE',
 })
+assert.equal(normalizeConfig({ modelDeployUrl: '' }).modelDeployUrl, '')
+
+const pdService = {
+  name: 'DeepSeek-V4.1-Flash-1214',
+  served_model_name: 'DeepSeek-V4.1-Flash-1214',
+  deploy_mode: 'pd',
+  replica_count: 13,
+  gateway: {
+    status: 'running',
+    public_host: 's-20261214225723-gl4f9.ailab-agentshared.pjh-service.org.cn',
+    url: 'http://s-20261214225723-gl4f9.ailab-agentshared.pjh-service.org.cn',
+    running_requests: 135,
+    queued_requests: 86,
+    queue_stats: { running: 135, queued: 86 },
+  },
+  replicas: [
+    { status: 'RUNNING', reqs_running: 30, gen_tps: 100.5, kv_cache_usage: 0.2, cache_hit_rate: 0.7 },
+    { status: 'RUNNING', reqs_running: 20, gen_tps: 50.5, kv_cache_usage: 0.4, cache_hit_rate: 0.5 },
+  ],
+  pd_stages: {
+    prefill: { cache_hits: 900, cache_queries: 1000, input_tps: 1234.5 },
+    decode: { cache_hits: 500, cache_queries: 1000, gen_tps: 999.9 },
+  },
+}
+const pd = modelDeployDataOf(pdService)
+assert.equal(pd.status, 'online')
+assert.equal(pd.data.running, 135)
+assert.equal(pd.data.waiting, 86)
+assert.equal(pd.data.kvCachePct, 40)
+assert.equal(pd.data.genTps, 151)
+assert.equal(pd.data.promptTps, 1234.5)
+assert.equal(pd.data.prefixHitPct, 70)
+assert.deepEqual(pd.data.models, ['DeepSeek-V4.1-Flash-1214'])
+assert.equal(pd.data.replicas, 13)
+assert.equal(pd.data.source, 'modeldeploy')
+
+const singleService = {
+  name: 'DeepSeek-V4.1-Flash-1017-1',
+  served_model_name: 'DeepSeek-V4.1-Flash-1017',
+  deploy_mode: 'single',
+  replica_count: 1,
+  gateway: {
+    status: 'running',
+    public_host: 's-20261207102340-lzwkr.ailab-agentshared.pjh-service.org.cn',
+    url: 'http://s-20261207102340-lzwkr.ailab-agentshared.pjh-service.org.cn',
+    running_requests: 48,
+    queued_requests: 0,
+  },
+  replicas: [
+    { status: 'RUNNING', reqs_running: 48, gen_tps: 4414.7, kv_cache_usage: 0.3816, cache_hit_rate: 0.837 },
+  ],
+  pd_stages: {},
+}
+const single = modelDeployDataOf(singleService)
+assert.equal(single.status, 'online')
+assert.equal(single.data.running, 48)
+assert.equal(single.data.waiting, 0)
+assert.equal(single.data.kvCachePct, 38.2)
+assert.equal(single.data.genTps, 4414.7)
+assert.equal(single.data.promptTps, null)
+assert.equal(single.data.prefixHitPct, 83.7)
+assert.deepEqual(single.data.models, ['DeepSeek-V4.1-Flash-1017'])
+
+const pending = modelDeployDataOf({
+  name: 'Pending-Service',
+  gateway: { status: 'pending' },
+  replicas: [],
+})
+assert.equal(pending.status, 'pending')
+
+const index = indexModelDeployServices([pdService, singleService])
+assert.equal(index.get('s-20261214225723-gl4f9.ailab-agentshared.pjh-service.org.cn'), pdService)
+assert.equal(index.get('s-20261207102340-lzwkr.ailab-agentshared.pjh-service.org.cn'), singleService)
+
+const server = http.createServer((request, response) => {
+  if (request.url.startsWith('/data') && request.headers.cookie === 'session=test') {
+    response.writeHead(200, { 'content-type': 'application/json' })
+    response.end(JSON.stringify({ services: [singleService] }))
+    return
+  }
+  response.writeHead(401, { 'content-type': 'application/json' })
+  response.end(JSON.stringify({ ok: false, error: 'login required' }))
+})
+await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
+const address = server.address()
+const fakeCtx = { get: () => undefined }
+const deploySettings = normalizeConfig({
+  modelDeployUrl: `http://127.0.0.1:${address.port}`,
+  modelDeployCookieRef: 'MODELDEPLOY_COOKIE',
+  timeoutMs: 2000,
+})
+
+process.env.MODELDEPLOY_COOKIE = 'session=test'
+const deployHit = await fetchModelDeploy(fakeCtx, deploySettings)
+assert.equal(deployHit.ok, true)
+assert.equal(deployHit.services.length, 1)
+
+process.env.MODELDEPLOY_COOKIE = 'session=wrong'
+const deployAuth = await fetchModelDeploy(fakeCtx, deploySettings)
+assert.equal(deployAuth.ok, false)
+assert.equal(deployAuth.auth, true)
+assert.match(deployAuth.error, /401/)
+
+delete process.env.MODELDEPLOY_COOKIE
+const deployMissing = await fetchModelDeploy(fakeCtx, deploySettings)
+assert.equal(deployMissing.ok, false)
+assert.equal(deployMissing.configured, false)
+assert.match(deployMissing.error, /MODELDEPLOY_COOKIE/)
+
+const deployDisabled = await fetchModelDeploy(fakeCtx, normalizeConfig({ modelDeployUrl: '' }))
+assert.equal(deployDisabled.enabled, false)
+assert.equal(deployDisabled.ok, true)
+
+server.close()
 
 console.log('host tests: ok')

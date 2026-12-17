@@ -3,8 +3,10 @@
 # The Host half discovers the LLM provider routes configured on the active
 # profile's llm-pi-ai entry, probes each endpoint's /metrics and /v1/models,
 # keeps the vLLM ones, and republishes one snapshot on the same-origin route
-# /api/vllm-load/state. The Client half registers a global panel (sidebar entry
-# + main body) that polls that route.
+# /api/vllm-load/state. It can also join gateway-style vLLM providers to a
+# ModelDeploy dashboard's /data endpoint using a Cookie credential reference.
+# The Client half registers a global panel (sidebar entry + main body) that
+# polls that route.
 #
 # This row deliberately ships NO `config`: defaults live in index.js and a
 # profile override can pin any of them without the plugin having to restart for
@@ -17,6 +19,10 @@
 #       historySize: 120      # 10–600, default 120
 #       include: []           # route ids to force into the dashboard
 #       exclude: []           # route ids to leave out
+#       modelDeployUrl: http://s-20261119201317-nldqd.ailab-agentshared.pjh-service.org.cn
+#                             # default; set '' to disable the ModelDeploy source
+#       modelDeployCookieRef: MODELDEPLOY_COOKIE
+#                             # credential reference (env var / DSH credential)
 - insert:
     - id: vllm-load
       name: '@dyapple/dsh-vllm-load'
