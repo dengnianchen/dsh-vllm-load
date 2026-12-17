@@ -45,6 +45,7 @@ window.__ModuleLoader__.load({
 .vll-dot[data-tone="ok"]{background:var(--dsw-alias-state-success-primary)}
 .vll-dot[data-tone="warn"]{background:var(--dsw-alias-state-warn-primary)}
 .vll-dot[data-tone="error"]{background:var(--dsw-alias-state-error-primary)}
+.vll-dot[data-tone="idle"]{background:var(--dsw-alias-state-idle-primary)}
 .vll-card-title{font-size:15px;line-height:22px;font-weight:640;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .vll-card-route{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:10.5px;line-height:16px;color:var(--dsw-alias-label-secondary);background:var(--dsw-alias-bg-layer-2);padding:1px 6px;border-radius:5px;flex:none}
 .vll-card-host{font-size:11px;line-height:16px;color:var(--dsw-alias-label-secondary);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1 1 140px}
@@ -52,6 +53,7 @@ window.__ModuleLoader__.load({
 .vll-card-status[data-tone="ok"]{color:var(--dsw-alias-state-success-primary)}
 .vll-card-status[data-tone="warn"]{color:var(--dsw-alias-state-warn-primary)}
 .vll-card-status[data-tone="error"]{color:var(--dsw-alias-state-error-primary)}
+.vll-card-status[data-tone="idle"]{color:var(--dsw-alias-label-secondary)}
 .vll-models{font-size:11.5px;line-height:17px;color:var(--dsw-alias-label-secondary);overflow-wrap:anywhere}
 .vll-kpis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px}
 .vll-kpi{min-width:0;display:flex;flex-direction:column;gap:3px}
@@ -77,6 +79,7 @@ window.__ModuleLoader__.load({
 .vll-spark-empty{min-height:58px;justify-content:center;color:var(--dsw-alias-label-secondary)}
 .vll-spark-empty-row{display:flex;align-items:baseline;justify-content:space-between;font-size:10.5px;line-height:14px}
 .vll-card-error{font-size:11.5px;line-height:17px;color:var(--dsw-alias-state-error-primary);overflow-wrap:anywhere}
+.vll-card-note{font-size:11.5px;line-height:17px;color:var(--dsw-alias-label-secondary);overflow-wrap:anywhere}
 .vll-empty{padding:28px 20px;border:.5px dashed var(--dsw-alias-border-l2);border-radius:12px;background:var(--dsw-alias-bg-layer-1);display:flex;flex-direction:column;gap:6px;text-align:center}
 .vll-empty-title{font-size:14px;line-height:21px;font-weight:640}
 .vll-empty-text{font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary);max-width:600px;margin:0 auto}
@@ -142,22 +145,24 @@ window.__ModuleLoader__.load({
     /** @param {string} status - provider status. @returns {string} Chinese label. */
     function statusLabel(status) {
       if (status === 'online') return '在线'
+      if (status === 'no-metrics') return '无指标'
       if (status === 'auth') return '鉴权失败'
       if (status === 'offline') return '离线'
       if (status === 'error') return '读取失败'
       return '探测中'
     }
 
-    /** @param {string} status - provider status. @returns {'ok'|'warn'|'error'} dot tone. */
+    /** @param {string} status - provider status. @returns {'ok'|'warn'|'idle'|'error'} dot tone. */
     function statusTone(status) {
       if (status === 'online') return 'ok'
+      if (status === 'no-metrics') return 'idle'
       if (status === 'auth') return 'warn'
       return 'error'
     }
 
     /** @param {string} status - provider status. @returns {string} tone key used by CSS. */
     function dataTone(tone) {
-      return tone === 'ok' ? 'ok' : tone === 'warn' ? 'warn' : tone === 'error' ? 'error' : undefined
+      return tone === 'ok' ? 'ok' : tone === 'warn' ? 'warn' : tone === 'error' ? 'error' : tone === 'idle' ? 'idle' : undefined
     }
 
     /**
@@ -260,15 +265,18 @@ window.__ModuleLoader__.load({
       const sleeping = provider.awake === false ? ' · 休眠中' : ''
       const history = Array.isArray(provider.history) ? provider.history : []
       const errorLine = !online
-        ? (provider.error || (status === 'unknown' ? '尚未完成探测' : '服务不可用')) + (provider.stale ? ' · 显示上次数据' : '')
+        ? (provider.error || (status === 'unknown' ? '尚未完成探测' : '服务不可用'))
+          + (provider.stale ? ' · 显示上次数据' : '')
+          + (status === 'no-metrics' ? ' · 仅影响负载数据' : '')
         : ''
+      const errorClass = status === 'no-metrics' ? 'vll-card-note' : 'vll-card-error'
       return h('article', { className: 'vll-card' },
         h('div', { className: 'vll-card-head' },
           h('span', { className: 'vll-dot', 'data-tone': tone }),
           h('span', { className: 'vll-card-title', title: provider.displayName }, provider.displayName || provider.id),
           h('span', { className: 'vll-card-route' }, provider.id),
           h('span', { className: 'vll-card-host', title: provider.endpoint }, provider.host),
-          h('span', { className: 'vll-card-status', 'data-tone': status === 'online' ? 'ok' : status === 'auth' ? 'warn' : 'error' },
+          h('span', { className: 'vll-card-status', 'data-tone': dataTone(tone) },
             statusLabel(status),
             Number.isFinite(provider.latencyMs) ? ` · ${provider.latencyMs} ms` : '',
           ),
@@ -295,7 +303,7 @@ window.__ModuleLoader__.load({
             format: (value) => `${formatRate(value)} tok/s`,
           }),
         ),
-        errorLine === '' ? null : h('div', { className: 'vll-card-error', role: 'status' }, errorLine),
+        errorLine === '' ? null : h('div', { className: errorClass, role: 'status' }, errorLine),
       )
     }
 
