@@ -30,6 +30,8 @@ const MAX_HISTORY_SIZE = 600
 const OTHER_PROBE_INTERVAL_MS = 60_000
 /** How long an unconfirmed endpoint (network error / missing credential) is left alone. */
 const UNKNOWN_PROBE_INTERVAL_MS = 30_000
+/** How long a vLLM backend whose metrics endpoint is unavailable is left alone. */
+const NO_METRICS_PROBE_INTERVAL_MS = 15_000
 
 /**
  * Normalize the patch row's config; every value falls back to a safe default.
@@ -533,14 +535,27 @@ async function probeProvider(ctx, provider, record, settings, force) {
   const apiKey = await resolveApiKey(ctx, provider.apiKeyEnv)
   const headers = headersFor(provider, apiKey)
   const knownVllm = force || record.kind === 'vllm'
+  /** Only a provider that has served a real metrics sample can become an outage card. */
+  const metricsConfirmed = force || record.lastData !== null
   const metrics = await requestText(metricsUrlOf(provider.baseURL), headers, settings.timeoutMs)
   const parsed = metrics.ok ? parseVllmMetrics(metrics.text) : { ok: false }
+  const metricsFailure = () => {
+    if (metrics.ok) return '指标端点未返回 vLLM 指标'
+    if (metrics.status === 401 || metrics.status === 403) return `指标端点不可用 (HTTP ${metrics.status})`
+    return metrics.error ?? `指标端点不可用 (HTTP ${metrics.status})`
+  }
 
   if (parsed.ok) {
     return { kind: 'vllm', data: parsed, latencyMs: metrics.latencyMs }
   }
 
   if (knownVllm) {
+    // A backend that already served metrics keeps its card during an outage.
+    // One that never exposed metrics stays a muted "no metrics" card so a
+    // healthy inference gateway is not reported as a failed service.
+    if (!metricsConfirmed) {
+      return { kind: 'vllm', status: 'no-metrics', error: metricsFailure(), latencyMs: metrics.latencyMs }
+    }
     if (metrics.ok) {
       return { kind: 'vllm', status: 'error', error: '未在 /metrics 发现 vLLM 指标', latencyMs: metrics.latencyMs }
     }
@@ -557,16 +572,7 @@ async function probeProvider(ctx, provider, record, settings, force) {
 
   const models = await requestText(modelsUrlOf(provider.baseURL), headers, settings.timeoutMs)
   if (models.ok && modelsIndicateVllm(models.text)) {
-    if (metrics.ok) {
-      return { kind: 'vllm', status: 'error', error: '未在 /metrics 发现 vLLM 指标', latencyMs: metrics.latencyMs }
-    }
-    const authFailure = metrics.status === 401 || metrics.status === 403
-    return {
-      kind: 'vllm',
-      status: authFailure ? 'auth' : 'error',
-      error: metrics.error ?? `指标端点 HTTP ${metrics.status}`,
-      latencyMs: metrics.latencyMs,
-    }
+    return { kind: 'vllm', status: 'no-metrics', error: metricsFailure(), latencyMs: metrics.latencyMs }
   }
 
   if (metrics.status === 0 || models.status === 0) {
@@ -826,6 +832,8 @@ export function apply(ctx, config) {
         const now = Date.now()
         if (!forced && record.kind === 'other' && now - record.lastProbeAt < OTHER_PROBE_INTERVAL_MS) return
         if (!forced && record.kind === 'unknown' && now - record.lastProbeAt < UNKNOWN_PROBE_INTERVAL_MS) return
+        if (!forced && record.kind === 'vllm' && record.lastData === null && record.status === 'no-metrics'
+          && now - record.lastProbeAt < NO_METRICS_PROBE_INTERVAL_MS) return
         try {
           const result = await probeProvider(ctx, record.provider, record, settings, forced)
           applyProbeResult(record, result, settings, Date.now())
