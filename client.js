@@ -15,6 +15,7 @@ window.__ModuleLoader__.load({
 
     const PANEL_ID = 'vllm-load'
     const STATE_ROUTE = '/api/vllm-load/state'
+    const SETTINGS_ROUTE = '/api/vllm-load/settings'
     const POLL_MS = 2000
 
     const CSS = `
@@ -94,6 +95,25 @@ window.__ModuleLoader__.load({
 .vll-other-row code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:10.5px;color:var(--dsw-alias-label-secondary)}
 .vll-other-reason{font-size:11px;line-height:16px;overflow-wrap:anywhere;flex:1 1 220px}
 .vll-other-hint{font-size:11px;line-height:17px;margin-top:8px}
+.vll-settings{display:flex;flex-direction:column;width:100%;min-width:0;color:var(--dsw-alias-label-primary);font:inherit}
+.vll-set-section{display:flex;flex-direction:column;gap:12px;padding:16px 0 8px;border-bottom:.5px solid var(--dsw-alias-border-l2)}
+.vll-set-title{font-size:14px;line-height:22px;font-weight:500;color:var(--dsw-alias-label-primary)}
+.vll-set-desc{font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary)}
+.vll-set-field{display:flex;flex-direction:column;gap:5px;min-width:0}
+.vll-set-label{font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary)}
+.vll-set-input{box-sizing:border-box;width:100%;height:36px;padding:0 12px;border:.5px solid var(--dsw-alias-border-l3);border-radius:8px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);font:inherit;font-size:13px;line-height:20px}
+.vll-set-input::placeholder{color:var(--dsw-alias-label-secondary)}
+.vll-set-input:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:-1px}
+.vll-set-input:disabled{opacity:.6}
+.vll-set-status{font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary);overflow-wrap:anywhere}
+.vll-set-status[data-tone="ok"]{color:var(--dsw-alias-state-success-primary)}
+.vll-set-status[data-tone="error"]{color:var(--dsw-alias-state-error-primary)}
+.vll-set-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.vll-set-btn{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;height:34px;padding:0 14px;border:.5px solid var(--dsw-alias-border-l3);border-radius:8px;background:transparent;color:var(--dsw-alias-label-primary);font:inherit;font-size:13px;line-height:20px;cursor:pointer}
+.vll-set-btn:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover)}
+.vll-set-btn[data-variant="primary"]{border-color:transparent;background:var(--dsw-alias-button-primary-fill);color:var(--dsw-alias-label-primary-foreground)}
+.vll-set-btn:disabled{opacity:.55;cursor:default}
+.vll-set-steps{margin:0;padding-left:18px;font-size:12px;line-height:19px;color:var(--dsw-alias-label-secondary)}
 @media (max-width:900px){.vll-summary{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media (max-width:820px){.vll-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media (max-width:720px){.vll-load{padding:18px}.vll-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.vll-cards{grid-template-columns:minmax(0,1fr)}}
@@ -484,6 +504,184 @@ window.__ModuleLoader__.load({
       )
     }
 
+    /** ModelDeploy data-source settings: URL and login Cookie, stored in DSH credentials. */
+    function SettingsPanel() {
+      const [saved, setSaved] = React.useState(null)
+      const [url, setUrl] = React.useState('')
+      const [cookie, setCookie] = React.useState('')
+      const [busy, setBusy] = React.useState(false)
+      const [notice, setNotice] = React.useState(null)
+      const [error, setError] = React.useState(null)
+      const aliveRef = React.useRef(true)
+
+      const applySettings = (body) => {
+        if (!aliveRef.current || body === null || body === undefined || body.ok !== true) return undefined
+        setSaved(body)
+        setUrl(typeof body.modelDeployUrl === 'string' ? body.modelDeployUrl : '')
+        return body
+      }
+
+      const loadSettings = async () => {
+        try {
+          const response = await fetch(SETTINGS_ROUTE, {
+            headers: { accept: 'application/json' },
+            credentials: 'same-origin',
+            cache: 'no-store',
+          })
+          const text = await response.text()
+          const body = text === '' ? undefined : JSON.parse(text)
+          if (!response.ok || body === undefined) {
+            throw new Error(body !== undefined && typeof body.error === 'string' ? body.error : `HTTP ${response.status}`)
+          }
+          return applySettings(body)
+        } catch (caught) {
+          if (aliveRef.current) setError(formatError(caught))
+          return undefined
+        }
+      }
+
+      React.useEffect(() => {
+        aliveRef.current = true
+        void loadSettings()
+        return () => {
+          aliveRef.current = false
+        }
+      }, [])
+
+      const submit = async (clearCookie) => {
+        if (busy) return
+        setBusy(true)
+        setError(null)
+        setNotice(null)
+        const targetUrl = url.trim()
+        const targetRef = saved?.modelDeployCookieRef ?? 'MODELDEPLOY_COOKIE'
+        const payload = { modelDeployUrl: targetUrl, modelDeployCookieRef: targetRef }
+        if (clearCookie) payload.clearCookie = true
+        else if (cookie.trim() !== '') payload.cookie = cookie.trim()
+        try {
+          const response = await fetch(SETTINGS_ROUTE, {
+            method: 'POST',
+            headers: { accept: 'application/json', 'content-type': 'application/json' },
+            credentials: 'same-origin',
+            body: JSON.stringify(payload),
+          })
+          const text = await response.text()
+          let body
+          try {
+            body = text === '' ? undefined : JSON.parse(text)
+          } catch {
+            body = undefined
+          }
+          if (!response.ok || body === undefined || body.ok !== true) {
+            throw new Error(body !== undefined && typeof body.error === 'string' ? body.error : `HTTP ${response.status}`)
+          }
+          if (!aliveRef.current) return
+          applySettings(body)
+          setCookie('')
+          setNotice({ tone: 'success', text: clearCookie ? '已清除保存的 Cookie' : '已保存，面板下一轮刷新时生效' })
+        } catch (caught) {
+          // A config edit can restart the plugin and drop the response; re-read once.
+          const confirmed = await loadSettings()
+          if (confirmed !== undefined && confirmed.modelDeployUrl === targetUrl && !clearCookie) {
+            if (aliveRef.current) {
+              setCookie('')
+              setNotice({ tone: 'success', text: '已保存，面板下一轮刷新时生效' })
+              setError(null)
+            }
+          } else if (aliveRef.current) {
+            setError(formatError(caught))
+          }
+        } finally {
+          if (aliveRef.current) setBusy(false)
+        }
+      }
+
+      const credential = saved?.credential ?? { configured: false, available: true, writable: false }
+      const configured = credential.configured === true
+      const writable = saved?.writable !== false
+      const changed = url.trim() !== (saved?.modelDeployUrl ?? '')
+      const canSave = saved !== null && !busy && (cookie.trim() !== '' || changed)
+      const status = saved === null
+        ? '正在读取设置…'
+        : `凭据 ${saved.modelDeployCookieRef ?? 'MODELDEPLOY_COOKIE'}：${configured ? '已配置' : '未配置'}`
+
+      return h('div', { className: 'vll-settings' },
+        h('style', null, CSS),
+        h('div', { className: 'vll-set-section' },
+          h('div', { className: 'vll-set-title' }, 'ModelDeploy 数据源'),
+          h('div', { className: 'vll-set-desc' },
+            '用于读取网关型 vLLM（如智能体中心）的负载。Cookie 只保存在本机 DSH 凭据库，不会回显，也不会发送到浏览器。'),
+          h('div', { className: 'vll-set-field' },
+            h('label', { className: 'vll-set-label', htmlFor: 'vll-md-url' }, '面板地址'),
+            h('input', {
+              id: 'vll-md-url',
+              className: 'vll-set-input',
+              type: 'url',
+              spellCheck: false,
+              value: url,
+              disabled: saved === null || !writable,
+              placeholder: 'http://...',
+              onChange: (event) => setUrl(event.target.value),
+            }),
+          ),
+          h('div', { className: 'vll-set-field' },
+            h('label', { className: 'vll-set-label', htmlFor: 'vll-md-cookie' }, '登录 Cookie'),
+            h('input', {
+              id: 'vll-md-cookie',
+              className: 'vll-set-input',
+              type: 'password',
+              autoComplete: 'new-password',
+              spellCheck: false,
+              value: cookie,
+              disabled: saved === null,
+              placeholder: configured ? '已配置，输入新的 Cookie 可替换' : '粘贴完整 Cookie 头值（name=value; ...）',
+              onChange: (event) => setCookie(event.target.value),
+              onKeyDown: (event) => {
+                if (event.key === 'Enter') void submit(false)
+              },
+            }),
+          ),
+          h('div', { className: 'vll-set-status', 'data-tone': configured ? 'ok' : undefined }, status),
+          h('div', { className: 'vll-set-actions' },
+            h('button', {
+              className: 'vll-set-btn',
+              'data-variant': 'primary',
+              type: 'button',
+              disabled: !canSave,
+              onClick: () => { void submit(false) },
+            }, busy ? '保存中…' : '保存'),
+            configured
+              ? h('button', {
+                className: 'vll-set-btn',
+                type: 'button',
+                disabled: busy,
+                onClick: () => { void submit(true) },
+              }, '清除 Cookie')
+              : null,
+          ),
+          saved !== null && !writable
+            ? h('div', { className: 'vll-set-desc' }, '当前运行环境不能修改地址；Cookie 仍可通过上方输入框保存。')
+            : null,
+          saved !== null && credential.available === false
+            ? h('div', { className: 'vll-set-desc' }, `当前部署没有凭据服务，Cookie 请改用宿主环境变量 ${saved.modelDeployCookieRef ?? 'MODELDEPLOY_COOKIE'}。`)
+            : null,
+          notice === null ? null : h('div', { className: 'vll-set-status', 'data-tone': 'ok', role: 'status' }, notice.text),
+          error === null ? null : h('div', { className: 'vll-set-status', 'data-tone': 'error', role: 'status' }, error),
+        ),
+        h('div', { className: 'vll-set-section' },
+          h('div', { className: 'vll-set-title' }, '怎么获取 Cookie'),
+          h('ol', { className: 'vll-set-steps' },
+            h('li', null, '在浏览器登录 ModelDeploy 面板。'),
+            h('li', null, '打开开发者工具 → Network，刷新页面，选中任意请求。'),
+            h('li', null, '在 Request Headers 中找到 Cookie，复制整行值（包含 name=value 和分号）。'),
+            h('li', null, '粘贴到上面的「登录 Cookie」并保存。'),
+          ),
+          h('div', { className: 'vll-set-desc' },
+            'ModelDeploy 登录态约 7 天过期；过期后看板会提示登录态失效，回来重新粘贴新的 Cookie 即可。'),
+        ),
+      )
+    }
+
     return {
       inject: ['slots'],
       apply(ctx) {
@@ -500,6 +698,19 @@ window.__ModuleLoader__.load({
           name: 'main',
           key: PANEL_ID,
         }, Dashboard)), 'vllm-load: dashboard panel')
+
+        ctx.effect(() => ctx.slots.inject('settings.section', () => ctx.slots.register({
+          name: 'settings.section',
+          id: PANEL_ID,
+          order: 80,
+          label: '模型负载',
+        }, SettingsPanel)), 'vllm-load: settings page')
+
+        ctx.effect(() => ctx.slots.inject('settings.section.icon', () => ctx.slots.register({
+          name: 'settings.section.icon',
+          id: PANEL_ID,
+          order: 80,
+        }, PanelIcon)), 'vllm-load: settings icon')
       },
     }
   },

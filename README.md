@@ -29,11 +29,12 @@
 - **无指标后端**：`/models` 已声明 `owned_by=vllm`、但网关没有暴露 `/metrics` 的后端（例如只代理 `/v1/*` 的智能体中心端点）仍会以灰色「无指标」卡片列出，不计入在线数和合计；卡片说明指标端点状态，不影响推理。
 - **识别透明**：非 vLLM 或无法确认的已配置 provider 折叠在面板底部「其他已配置 provider」里，并显示未被纳入的原因（非 vLLM、需要凭据、无法连接等）。
 - **鉴权**：provider 配置了 `apiKeyEnv` 时，Host 通过 DSH 凭据服务解析（回退到进程环境变量），只用于请求 `/metrics` 和 `/models`；ModelDeploy 登录态用 `modelDeployCookieRef` 指向的凭据解析，只在 Host 侧放进 `Cookie` 请求头。面板快照和浏览器都不包含密钥或 Cookie。
+- **设置页**：**设置 → 模型负载** 可直接修改 ModelDeploy 面板地址，并输入、替换或清除登录 Cookie。Cookie 通过 DSH 凭据服务保存到本机凭据库，输入框只写不回显；也可以继续用 `cordis.patch.yml` 配置 `modelDeployUrl` / `modelDeployCookieRef`。
 
 ## 安装
 
 ```sh
-dsh plugin --profile web install github:dengnianchen/dsh-vllm-load#v0.1.0-alpha.3
+dsh plugin --profile web install github:dengnianchen/dsh-vllm-load#v0.1.0-alpha.4
 ```
 
 或在 Web GUI 的 **Plugins** 页添加。**首次安装**（新包名）需要重启宿主；之后同包名升级通常热生效。
@@ -64,13 +65,16 @@ dsh plugin --profile web install github:dengnianchen/dsh-vllm-load#v0.1.0-alpha.
 
 ## ModelDeploy 数据源配置
 
-插件的 ModelDeploy 数据源默认开启，但需要你提供一次登录 Cookie 引用：
+推荐在 **设置 → 模型负载** 里配置：
 
-1. 在浏览器登录 ModelDeploy 面板，从请求头复制完整的 `Cookie` 值（形如 `name=value; other=value`，不是单个字段名）。
-2. 在 DSH 凭据存储里创建名为 `MODELDEPLOY_COOKIE` 的引用，或让 `dsh-web` 宿主进程的环境变量 `MODELDEPLOY_COOKIE` 带上该值。**不要写进 `cordis.patch.yml`、README 或对话中**。
-3. 等下一次刷新（默认 3 秒）或点面板右上角「刷新」。匹配到的智能体中心卡片会出现 `ModelDeploy` 标注和负载数字。
+1. 在浏览器登录 ModelDeploy 面板。
+2. 打开开发者工具 → **Network**，刷新页面，选中任意请求；在 **Request Headers** 里找到 `Cookie`，复制整行值（形如 `name=value; other=value`，不是单个字段名）。
+3. 打开 DSH **设置 → 模型负载**，在「登录 Cookie」输入框粘贴整行值并保存。地址默认已经填好，无需修改。
+4. 等下一轮刷新（默认 3 秒）或点看板右上角「刷新」。匹配到的智能体中心卡片会出现 `ModelDeploy` 标注和负载数字。
 
-登录态过期（ModelDeploy 页面提示约 7 天）后，面板会出现红色 `ModelDeploy 数据源读取失败：登录态无效 (HTTP 401)` 提示；更新同一个凭据引用即可恢复。如果引用还没配置，会显示黄色 `ModelDeploy 数据源未启用` 提示，此时其他 provider 仍会按 `/metrics` 正常工作。
+Cookie 只写入本机 DSH 凭据库（默认引用 `MODELDEPLOY_COOKIE`），设置页不会显示已保存的值。也可以不用设置页：在 DSH 凭据存储里创建同名引用，或让 `dsh-web` 宿主进程的环境变量 `MODELDEPLOY_COOKIE` 带上该值。**不要把 Cookie 写进 `cordis.patch.yml`、README 或对话中**。
+
+登录态过期（ModelDeploy 页面提示约 7 天）后，面板会出现红色 `ModelDeploy 数据源读取失败：登录态无效 (HTTP 401)` 提示；回到设置页重新保存新的 Cookie 即可。如果引用还没配置，会显示黄色 `ModelDeploy 数据源未启用` 提示，此时其他 provider 仍会按 `/metrics` 正常工作。
 
 验证匹配使用的是 provider `baseURL` 的 host 与 ModelDeploy 服务的 `gateway.public_host` / `gateway.url` host；当前三个智能体中心端点（`s-20261214225723-gl4f9`、`s-20261206193123-mcdp2`、`s-20261207102340-lzwkr`）都能自动匹配。
 
@@ -80,8 +84,8 @@ dsh plugin --profile web install github:dengnianchen/dsh-vllm-load#v0.1.0-alpha.
 - **ModelDeploy 依赖登录态**：它没有公开的只读 API，`/data` 需要浏览器登录 Cookie；因此必须配置 `modelDeployCookieRef`。Cookie 过期、账号退出或服务端重启后需要更新。插件不会自动读取浏览器 Cookie，也不会把 Cookie 发到浏览器。没有 `gateway.public_host` / `gateway.url` 的服务（例如 `-CC` 变体）不会与 provider 自动匹配。
 - **指标依赖 `/metrics`**：没有暴露 Prometheus 指标的 vLLM 版本只能看到灰色「无指标」卡片，无法显示负载数字。只识别最常见的 vLLM 指标名；老版本若指标名不同，需要在 `index.js` 的 `parseVllmMetrics` 中补映射。
 - **吞吐是两次采样的瞬时值**：第一轮采样后才有数字；服务重启导致计数器归零时，该轮吞吐显示 `—`，下一轮恢复。多 engine 时吞吐为总和，KV 缓存为最高 engine 的占用。
-- **Host 路由**：`GET /api/vllm-load/state[?force=1]`，只允许同源读取；`force=1` 立即触发一轮探测。该路由不写配置，也不暴露凭据。
-- **无配置页**：当前只通过 `cordis.patch.yml` 调参，没有 Settings 页面。面板关闭或宿主卸载时轮询定时器一并清理。
+- **Host 路由**：`GET /api/vllm-load/state[?force=1]` 只允许同源读取；`GET /api/vllm-load/settings` 读取设置与凭据状态；`POST /api/vllm-load/settings` 保存面板地址 / 凭据引用并写入或清除 Cookie。这些路由都不写凭据明文到快照，也不把 Cookie 返回给浏览器。
+- **设置页与配置层**：设置页修改地址 / 引用时会通过配置编辑器写入 profile override；仅更换 Cookie 时不会重启插件。面板关闭或宿主卸载时轮询定时器一并清理。
 
 ## 开发
 
@@ -101,6 +105,7 @@ DSH_HOME="$SB" dsh plugin --profile web install /home/dengnianchen/projects/dsh-
 
 ## 版本
 
+- `0.1.0-alpha.4` — 新增 **设置 → 模型负载** 页面：可直接填写 / 替换 / 清除 ModelDeploy 登录 Cookie，并修改面板地址；Cookie 写入本机 DSH 凭据库（默认 `MODELDEPLOY_COOKIE`），只写不回显。新增 `GET/POST /api/vllm-load/settings` 路由；仅更换 Cookie 时不重启插件。
 - `0.1.0-alpha.3` — 新增可选的 ModelDeploy 数据源：通过 `modelDeployCookieRef` 指定的凭据读取 `/data`，按网关 host 自动匹配智能体中心等网关型 vLLM provider，映射运行 / 排队、KV 缓存、生成 / 输入吞吐与前缀命中率；未配置凭据或登录态失效时在面板顶部提示。新增 `modelDeployUrl`、`modelDeployCookieRef` 配置项。
 - `0.1.0-alpha.2` — 区分「指标不可用」与「服务故障」：`/models` 声明为 vLLM 但网关未暴露 `/metrics` 的后端显示灰色「无指标」卡片，不再误报为鉴权失败；只有曾经拿到过指标的服务掉线时才显示红色故障卡片。
 - `0.1.0-alpha.1` — 首个版本：左侧栏「模型负载」全局面板；自动发现 llm-pi-ai 中配置的 vLLM provider；展示运行 / 排队请求、KV 缓存、生成 / 输入吞吐、前缀缓存命中率与趋势；支持 include / exclude、掉线保留与底部未纳入说明。

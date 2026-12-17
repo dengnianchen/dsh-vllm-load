@@ -17,9 +17,11 @@
  */
 
 const STATE_PATH = '/api/vllm-load/state'
+const SETTINGS_PATH = '/api/vllm-load/settings'
 const PROVIDER_ENTRY_NAMES = new Set(['@deepseek-ai/dsh-llm-pi-ai', 'dsh-llm-pi-ai'])
 const REF_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/
 const MAX_BODY_CHARS = 4 * 1024 * 1024
+const MAX_CONFIG_BODY_BYTES = 16 * 1024
 
 const DEFAULT_REFRESH_MS = 3_000
 const MIN_REFRESH_MS = 1_000
@@ -419,6 +421,36 @@ async function resolveCredential(ctx, ref) {
   }
   const env = process.env[ref]
   return typeof env === 'string' && env.length > 0 ? env : undefined
+}
+
+/**
+ * Describe a credential reference for the Settings page without exposing its
+ * value or masked preview.
+ * @param {import('@deepseek-ai/cordis').Context} ctx - Host context.
+ * @param {string} ref - credential reference.
+ * @returns {Promise<{ available: boolean, configured: boolean, writable: boolean, source: string|undefined }>} safe status.
+ */
+export async function describeCredentialState(ctx, ref) {
+  if (typeof ref !== 'string' || !REF_PATTERN.test(ref)) {
+    return { available: false, configured: false, writable: false, source: undefined }
+  }
+  const credentials = ctx.get('credentials')
+  if (credentials === undefined) {
+    const env = process.env[ref]
+    const configured = typeof env === 'string' && env.length > 0
+    return { available: false, configured, writable: false, source: configured ? 'env' : undefined }
+  }
+  try {
+    const info = await credentials.describe(ref)
+    return {
+      available: true,
+      configured: info !== null && info !== undefined && info.configured === true,
+      writable: info !== null && info !== undefined && info.writable === true,
+      source: info !== null && info !== undefined && typeof info.source === 'string' ? info.source : undefined,
+    }
+  } catch {
+    return { available: true, configured: false, writable: false, source: undefined }
+  }
 }
 
 /**
@@ -1115,6 +1147,46 @@ function jsonResponse(status, body) {
 }
 
 /**
+ * Answer a Node request with JSON.
+ * @param {import('node:http').ServerResponse} response - response to own.
+ * @param {number} status - HTTP status.
+ * @param {unknown} body - JSON payload.
+ */
+function sendJson(response, status, body) {
+  const payload = JSON.stringify(body)
+  response.writeHead(status, {
+    'content-type': 'application/json; charset=utf-8',
+    'cache-control': 'no-store',
+    'referrer-policy': 'no-referrer',
+    'content-length': Buffer.byteLength(payload),
+  })
+  response.end(payload)
+}
+
+/**
+ * Read a small JSON body from a Node request stream.
+ * @param {object} request - `IncomingMessage`-shaped request.
+ * @returns {Promise<Record<string, unknown>|undefined>} decoded object, or undefined when unusable.
+ */
+async function readJsonBody(request) {
+  const chunks = []
+  let size = 0
+  for await (const chunk of request) {
+    size += chunk.length
+    if (size > MAX_CONFIG_BODY_BYTES) return undefined
+    chunks.push(chunk)
+  }
+  const text = Buffer.concat(chunks).toString('utf8')
+  if (text.trim() === '') return {}
+  try {
+    const parsed = JSON.parse(text)
+    return parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/**
  * Activate the Host half.
  * @param {import('@deepseek-ai/cordis').Context} ctx - Host plugin context.
  * @param {unknown} config - row config: refreshMs, timeoutMs, historySize, include, exclude, modelDeployUrl, modelDeployCookieRef.
@@ -1243,6 +1315,115 @@ export function apply(ctx, config) {
     return jsonResponse(200, payload)
   }
 
+  /** @returns {{ writable: boolean, reason?: string }} whether this run can persist settings. */
+  const writability = () => {
+    const editor = ctx.get('configEditor')
+    const entry = ctx.fiber?.entry
+    if (editor === undefined) return { writable: false, reason: '当前运行环境没有配置编辑器' }
+    if (entry === undefined) return { writable: false, reason: '插件未通过 profile 条目加载' }
+    return { writable: true }
+  }
+
+  /**
+   * Persist ModelDeploy settings through the profile config editor.
+   * @param {{ modelDeployUrl: string, modelDeployCookieRef: string }} next - validated values.
+   * @returns {Promise<void>} fulfillment after the write and reload settle.
+   */
+  const persistModelDeploy = async (next) => {
+    const editor = ctx.get('configEditor')
+    const entry = ctx.fiber?.entry
+    if (editor === undefined || entry === undefined) throw new Error(writability().reason ?? '配置当前不可写')
+    await editor.edit(entry, current => ({
+      ...current,
+      modelDeployUrl: next.modelDeployUrl,
+      modelDeployCookieRef: next.modelDeployCookieRef,
+    }))
+  }
+
+  const settingsHandler = async (request, response) => {
+    const rejection = rejectRequest(request, ['GET', 'HEAD', 'POST'])
+    if (rejection !== undefined) {
+      sendJson(response, rejection.status, { ok: false, error: rejection.error })
+      return
+    }
+    if (request.method === 'GET' || request.method === 'HEAD') {
+      sendJson(response, 200, {
+        ok: true,
+        modelDeployUrl: settings.modelDeployUrl,
+        modelDeployCookieRef: settings.modelDeployCookieRef,
+        credential: await describeCredentialState(ctx, settings.modelDeployCookieRef),
+        defaultModelDeployUrl: DEFAULT_MODEL_DEPLOY_URL,
+        ...writability(),
+      })
+      return
+    }
+    const body = await readJsonBody(request)
+    if (body === undefined) {
+      sendJson(response, 400, { ok: false, error: 'malformed JSON body' })
+      return
+    }
+    const rawUrl = typeof body.modelDeployUrl === 'string' ? body.modelDeployUrl.trim() : settings.modelDeployUrl
+    const nextUrl = rawUrl === '' ? '' : rawUrl.replace(/\/+$/, '')
+    if (nextUrl !== '' && !/^https?:\/\/\S+$/i.test(nextUrl)) {
+      sendJson(response, 400, { ok: false, error: 'ModelDeploy 地址必须以 http:// 或 https:// 开头' })
+      return
+    }
+    if (nextUrl.length > 500) {
+      sendJson(response, 400, { ok: false, error: 'ModelDeploy 地址过长' })
+      return
+    }
+    const nextRef = typeof body.modelDeployCookieRef === 'string'
+      ? body.modelDeployCookieRef.trim()
+      : settings.modelDeployCookieRef
+    if (!REF_PATTERN.test(nextRef)) {
+      sendJson(response, 400, { ok: false, error: '凭据引用只能包含字母、数字和下划线，且不能以数字开头' })
+      return
+    }
+    const configChanged = nextUrl !== settings.modelDeployUrl || nextRef !== settings.modelDeployCookieRef
+    const access = writability()
+    if (configChanged && !access.writable) {
+      sendJson(response, 403, { ok: false, error: access.reason ?? 'configuration is read-only here' })
+      return
+    }
+    const credentials = ctx.get('credentials')
+    let cookieTouched = false
+    if (body.clearCookie === true) {
+      if (credentials === undefined) {
+        sendJson(response, 501, { ok: false, error: '当前部署没有凭据服务，请改用环境变量 ' + nextRef })
+        return
+      }
+      await credentials.unset(nextRef)
+      cookieTouched = true
+    } else if (typeof body.cookie === 'string' && body.cookie.trim() !== '') {
+      if (credentials === undefined) {
+        sendJson(response, 501, { ok: false, error: '当前部署没有凭据服务，请改用环境变量 ' + nextRef })
+        return
+      }
+      const cookie = normalizeCookie(body.cookie)
+      if (cookie === '') {
+        sendJson(response, 400, { ok: false, error: 'Cookie 不能为空或包含换行' })
+        return
+      }
+      await credentials.set(nextRef, cookie)
+      cookieTouched = true
+    }
+    if (configChanged) {
+      try {
+        await persistModelDeploy({ modelDeployUrl: nextUrl, modelDeployCookieRef: nextRef })
+      } catch (error) {
+        sendJson(response, 409, { ok: false, error: errorText(error) })
+        return
+      }
+    }
+    sendJson(response, 200, {
+      ok: true,
+      modelDeployUrl: nextUrl,
+      modelDeployCookieRef: nextRef,
+      credential: await describeCredentialState(ctx, nextRef),
+    })
+    if (cookieTouched && !configChanged) setTimeout(() => { void refresh(true) }, 0)
+  }
+
   ctx.effect(() => {
     let stopped = false
     let timer
@@ -1268,5 +1449,10 @@ export function apply(ctx, config) {
       path: STATE_PATH,
       resource: stateResource,
     }), 'vllm-load: state route')
+    webCtx.effect(() => webCtx.webServer.register({
+      kind: 'exact',
+      path: SETTINGS_PATH,
+      handler: settingsHandler,
+    }), 'vllm-load: settings route')
   })
 }
