@@ -34,7 +34,7 @@
 ## 安装
 
 ```sh
-dsh plugin --profile web install github:dengnianchen/dsh-vllm-load#v0.1.0-alpha.5
+dsh plugin --profile web install github:dengnianchen/dsh-vllm-load#v0.1.0-alpha.6
 ```
 
 或在 Web GUI 的 **Plugins** 页添加。**首次安装**（新包名）需要重启宿主；之后同包名升级通常热生效。
@@ -105,6 +105,7 @@ DSH_HOME="$SB" dsh plugin --profile web install /home/dengnianchen/projects/dsh-
 
 ## 版本
 
+- `0.1.0-alpha.6` — 放大并居中速度表图标：改用接近整圆的仪表弧、指针与刻度，铺满 24×24 画布，不再只占下半部分。
 - `0.1.0-alpha.5` — 左侧栏入口与「设置 → 模型负载」图标统一改为速度表图标，与插件图标风格一致。
 - `0.1.0-alpha.4` — 新增 **设置 → 模型负载** 页面：可直接填写 / 替换 / 清除 ModelDeploy 登录 Cookie，并修改面板地址；Cookie 写入本机 DSH 凭据库（默认 `MODELDEPLOY_COOKIE`），只写不回显。新增 `GET/POST /api/vllm-load/settings` 路由；仅更换 Cookie 时不重启插件。
 - `0.1.0-alpha.3` — 新增可选的 ModelDeploy 数据源：通过 `modelDeployCookieRef` 指定的凭据读取 `/data`，按网关 host 自动匹配智能体中心等网关型 vLLM provider，映射运行 / 排队、KV 缓存、生成 / 输入吞吐与前缀命中率；未配置凭据或登录态失效时在面板顶部提示。新增 `modelDeployUrl`、`modelDeployCookieRef` 配置项。

@@ -347,25 +347,25 @@ window.__ModuleLoader__.load({
         style: { display: 'block' },
       },
         h('path', {
-          d: 'M4.8 17.2a7.2 7.2 0 0 1 14.4 0',
+          d: 'M4.6 19.2A9 9 0 1 1 19.4 19.2',
           stroke: 'currentColor',
-          strokeWidth: 1.8,
+          strokeWidth: 1.9,
           strokeLinecap: 'round',
         }),
         h('path', {
-          d: 'M7.7 12.4l1.2.8M16.3 12.4l-1.2.8',
+          d: 'M7.5 9.4 6.8 8.7M16.5 9.4 17.2 8.7',
           stroke: 'currentColor',
-          strokeWidth: 1.3,
+          strokeWidth: 1.4,
           strokeLinecap: 'round',
           opacity: 0.55,
         }),
         h('path', {
-          d: 'M12 17.2 16.2 11',
+          d: 'M12 13.5 16.6 8.6',
           stroke: 'currentColor',
-          strokeWidth: 1.8,
+          strokeWidth: 2,
           strokeLinecap: 'round',
         }),
-        h('circle', { cx: 12, cy: 17.2, r: 1.55, fill: 'currentColor' }),
+        h('circle', { cx: 12, cy: 13.5, r: 1.7, fill: 'currentColor' }),
       )
     }
 
