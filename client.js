@@ -42,6 +42,15 @@ window.__ModuleLoader__.load({
 .vll-sum-value[data-tone="error"]{color:var(--dsw-alias-state-error-primary)}
 .vll-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(440px,1fr));gap:14px}
 .vll-card{box-sizing:border-box;display:flex;flex-direction:column;gap:11px;min-width:0;padding:15px 17px 14px;border:.5px solid var(--dsw-alias-border-l1);border-radius:12px;background:var(--dsw-alias-bg-layer-1)}
+.vll-card-top{display:flex;align-items:flex-start;gap:14px;min-width:0}
+.vll-card-main{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:8px}
+.vll-card-side{flex:none;display:flex;flex-direction:column;align-items:center;gap:2px;min-width:64px}
+.vll-ring{display:block;width:64px;height:64px;overflow:visible}
+.vll-ring-track{fill:none;stroke:color-mix(in srgb,var(--dsw-alias-label-secondary) 18%,transparent);stroke-width:6}
+.vll-ring-run{fill:none;stroke:var(--dsw-alias-state-success-primary);stroke-width:6}
+.vll-ring-wait{fill:none;stroke:var(--dsw-alias-state-warn-primary);stroke-width:6}
+.vll-ring-total{fill:var(--dsw-alias-label-primary);font-weight:700;font-variant-numeric:tabular-nums}
+.vll-ring-label{fill:var(--dsw-alias-label-secondary);font-size:9px}
 .vll-card-head{display:flex;align-items:center;gap:8px;min-width:0;flex-wrap:wrap}
 .vll-dot{width:8px;height:8px;border-radius:50%;flex:none;background:var(--dsw-alias-state-idle-primary)}
 .vll-dot[data-tone="ok"]{background:var(--dsw-alias-state-success-primary)}
@@ -52,7 +61,7 @@ window.__ModuleLoader__.load({
 .vll-card-route{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:10.5px;line-height:16px;color:var(--dsw-alias-label-secondary);background:var(--dsw-alias-bg-layer-2);padding:1px 6px;border-radius:5px;flex:none}
 .vll-card-host{font-size:11px;line-height:16px;color:var(--dsw-alias-label-secondary);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1 1 140px}
 .vll-card-source{font-size:10px;line-height:16px;padding:0 6px;border:.5px solid var(--dsw-alias-border-l2);border-radius:999px;color:var(--dsw-alias-label-secondary);flex:none;white-space:nowrap}
-.vll-card-status{font-size:11px;line-height:16px;color:var(--dsw-alias-label-secondary);flex:none;font-variant-numeric:tabular-nums}
+.vll-card-status{font-size:11px;line-height:16px;color:var(--dsw-alias-label-secondary);flex:none;font-variant-numeric:tabular-nums;white-space:nowrap}
 .vll-card-status[data-tone="ok"]{color:var(--dsw-alias-state-success-primary)}
 .vll-card-status[data-tone="warn"]{color:var(--dsw-alias-state-warn-primary)}
 .vll-card-status[data-tone="error"]{color:var(--dsw-alias-state-error-primary)}
@@ -272,6 +281,75 @@ window.__ModuleLoader__.load({
       )
     }
 
+    /** @param {number} value - request count. @returns {string} compact label that fits the ring. */
+    function formatRingTotal(value) {
+      if (!Number.isFinite(value)) return '—'
+      if (value >= 10000) return `${(value / 1000).toFixed(0)}k`
+      if (value >= 1000) return `${(value / 1000).toFixed(1)}k`
+      return Math.round(value).toLocaleString('zh-CN')
+    }
+
+    /**
+     * Ring at the top right of a provider card: green segment is processing
+     * requests, yellow segment is queued requests, and the center shows their sum.
+     * @param {{ running: number|null|undefined, waiting: number|null|undefined }} props - request counts.
+     */
+    function RequestRing(props) {
+      const known = Number.isFinite(props.running) && Number.isFinite(props.waiting)
+      const running = known ? Math.max(0, props.running) : 0
+      const queued = known ? Math.max(0, props.waiting) : 0
+      const total = known ? running + queued : null
+      const totalText = known ? formatRingTotal(total) : '—'
+      const fontSize = totalText.length >= 5 ? 13 : totalText.length >= 4 ? 15 : 19
+      const radius = 25
+      const circumference = 2 * Math.PI * radius
+      const runLength = total > 0 ? (running / total) * circumference : 0
+      const waitLength = total > 0 ? (queued / total) * circumference : 0
+      const waitRotation = -90 + (circumference > 0 ? (runLength / circumference) * 360 : 0)
+      const label = known
+        ? `处理中 ${formatCount(running)}，排队 ${formatCount(queued)}，共 ${formatCount(total)} 个请求`
+        : '请求数据未知'
+      return h('svg', {
+        className: 'vll-ring',
+        viewBox: '0 0 64 64',
+        role: 'img',
+        'aria-label': label,
+      },
+        h('circle', { className: 'vll-ring-track', cx: 32, cy: 32, r: radius }),
+        runLength > 0
+          ? h('circle', {
+            className: 'vll-ring-run',
+            cx: 32,
+            cy: 32,
+            r: radius,
+            transform: 'rotate(-90 32 32)',
+            strokeDasharray: `${runLength} ${circumference - runLength}`,
+            strokeLinecap: 'butt',
+          })
+          : null,
+        waitLength > 0
+          ? h('circle', {
+            className: 'vll-ring-wait',
+            cx: 32,
+            cy: 32,
+            r: radius,
+            transform: `rotate(${waitRotation} 32 32)`,
+            strokeDasharray: `${waitLength} ${circumference - waitLength}`,
+            strokeLinecap: 'butt',
+          })
+          : null,
+        h('text', {
+          className: 'vll-ring-total',
+          x: 32,
+          y: 31,
+          textAnchor: 'middle',
+          dominantBaseline: 'central',
+          style: { fontSize: `${fontSize}px` },
+        }, totalText),
+        h('text', { className: 'vll-ring-label', x: 32, y: 46, textAnchor: 'middle' }, '请求'),
+      )
+    }
+
     /**
      * A single vLLM provider card.
      * @param {{ provider: object }} props - normalized provider snapshot.
@@ -297,18 +375,25 @@ window.__ModuleLoader__.load({
         : ''
       const errorClass = status === 'no-metrics' || status === 'pending' ? 'vll-card-note' : 'vll-card-error'
       return h('article', { className: 'vll-card' },
-        h('div', { className: 'vll-card-head' },
-          h('span', { className: 'vll-dot', 'data-tone': tone }),
-          h('span', { className: 'vll-card-title', title: provider.displayName }, provider.displayName || provider.id),
-          h('span', { className: 'vll-card-route' }, provider.id),
-          h('span', { className: 'vll-card-host', title: provider.endpoint }, provider.host),
-          source === null ? null : h('span', { className: 'vll-card-source' }, source),
-          h('span', { className: 'vll-card-status', 'data-tone': dataTone(tone) },
-            statusLabel(status),
-            Number.isFinite(provider.latencyMs) ? ` · ${provider.latencyMs} ms` : '',
+        h('div', { className: 'vll-card-top' },
+          h('div', { className: 'vll-card-main' },
+            h('div', { className: 'vll-card-head' },
+              h('span', { className: 'vll-dot', 'data-tone': tone }),
+              h('span', { className: 'vll-card-title', title: provider.displayName }, provider.displayName || provider.id),
+              h('span', { className: 'vll-card-route' }, provider.id),
+              h('span', { className: 'vll-card-host', title: provider.endpoint }, provider.host),
+              source === null ? null : h('span', { className: 'vll-card-source' }, source),
+            ),
+            h('div', { className: 'vll-models' }, models + engines + replicas + sleeping),
+          ),
+          h('div', { className: 'vll-card-side' },
+            h(RequestRing, { running: provider.running, waiting: provider.waiting }),
+            h('span', { className: 'vll-card-status', 'data-tone': dataTone(tone) },
+              statusLabel(status),
+              Number.isFinite(provider.latencyMs) ? ` · ${provider.latencyMs} ms` : '',
+            ),
           ),
         ),
-        h('div', { className: 'vll-models' }, models + engines + replicas + sleeping),
         h('div', { className: 'vll-kpis' },
           h(Kpi, { label: '运行中', value: formatCount(provider.running), unit: '请求' }),
           h(Kpi, { label: '排队中', value: formatCount(waiting), unit: '请求', tone: Number.isFinite(waiting) && waiting > 0 ? 'warn' : undefined }),
