@@ -16,7 +16,8 @@
   - KV 缓存：`vllm:kv_cache_usage_perc`（多 engine 取最高）；
   - 生成 / 输入吞吐：相邻两次采样的 `vllm:generation_tokens_total`、`vllm:prompt_tokens_total` 增量除以间隔；
   - 前缀缓存命中率：`vllm:prefix_cache_hits_total` / `vllm:prefix_cache_queries_total` 的增量比；
-  - 每个 provider 保留最近一段采样，卡片内画 KV 缓存与生成速度的小趋势线。
+  - 每个 provider 保留最近一段采样，卡片内画 KV 缓存与生成速度的小趋势线；
+  - 卡片右上角有一个请求环形图：绿色为处理中请求、黄色为排队请求，中心显示两者合计。
 - **掉线保留**：已确认过的 vLLM 服务暂时不可达时，卡片保留上次数字并标记离线 / 鉴权失败 / 读取失败；服务恢复后重新变绿。
 - **ModelDeploy 网关数据源**：只暴露 `/v1/models`、没有 `/metrics` 的智能体中心网关，如果出现在 ModelDeploy 面板（默认 `http://s-20261119201317-nldqd.ailab-agentshared.pjh-service.org.cn/`）里，Host 会读取其 `/data`，按网关公网 host 与 provider 的 `baseURL` 自动匹配：
   - 运行中 / 排队：`gateway.running_requests` / `gateway.queued_requests`；
@@ -34,7 +35,7 @@
 ## 安装
 
 ```sh
-dsh plugin --profile web install github:dengnianchen/dsh-vllm-load#v0.1.0-alpha.6
+dsh plugin --profile web install github:dengnianchen/dsh-vllm-load#v0.1.0-alpha.7
 ```
 
 或在 Web GUI 的 **Plugins** 页添加。**首次安装**（新包名）需要重启宿主；之后同包名升级通常热生效。
@@ -105,6 +106,7 @@ DSH_HOME="$SB" dsh plugin --profile web install /home/dengnianchen/projects/dsh-
 
 ## 版本
 
+- `0.1.0-alpha.7` — 每张 provider 卡片右上角新增请求环形图：绿色表示处理中、黄色表示排队中，中心显示总请求数；`0` 或未知数据时保留环形轨道占位。
 - `0.1.0-alpha.6` — 放大并居中速度表图标：改用接近整圆的仪表弧、指针与刻度，铺满 24×24 画布，不再只占下半部分。
 - `0.1.0-alpha.5` — 左侧栏入口与「设置 → 模型负载」图标统一改为速度表图标，与插件图标风格一致。
 - `0.1.0-alpha.4` — 新增 **设置 → 模型负载** 页面：可直接填写 / 替换 / 清除 ModelDeploy 登录 Cookie，并修改面板地址；Cookie 写入本机 DSH 凭据库（默认 `MODELDEPLOY_COOKIE`），只写不回显。新增 `GET/POST /api/vllm-load/settings` 路由；仅更换 Cookie 时不重启插件。
