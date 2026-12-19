@@ -145,7 +145,7 @@ window.__ModuleLoader__.load({
 .vll-side-row:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:-1px}
 .vll-side-row:hover .vll-side-name{color:var(--dsw-alias-label-primary)}
 .vll-side-cell{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:0;padding:2px 0 1px}
-.vll-side-name{display:block;width:100%;max-width:100%;font-size:7px;line-height:9px;text-align:center;color:var(--dsw-alias-label-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vll-side-name{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;width:100%;max-width:100%;font-size:7px;line-height:9px;text-align:center;color:var(--dsw-alias-label-secondary);white-space:normal;overflow:hidden;text-overflow:ellipsis;overflow-wrap:anywhere}
 .vll-side-note{padding:2px 0 1px;font-size:10.5px;line-height:16px;color:var(--dsw-alias-label-secondary)}
 @media (max-width:900px){.vll-summary{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media (max-width:820px){.vll-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}
@@ -743,11 +743,9 @@ window.__ModuleLoader__.load({
       const data = state.data
       const error = state.error
       const providers = Array.isArray(data?.providers) ? data.providers : []
-      const live = providers
-        .filter((provider) => provider.status === 'online'
-          && Number.isFinite(provider.running)
-          && Number.isFinite(provider.waiting))
-        .slice(0, 4)
+      const shown = providers.slice(0, 4)
+      const allWithData = shown.length > 0
+        && shown.every((provider) => Number.isFinite(provider.running) && Number.isFinite(provider.waiting))
       const stamp = Number.isFinite(data?.generatedAt)
         ? `更新于 ${clock(data.generatedAt)}`
         : state.loading
@@ -755,17 +753,19 @@ window.__ModuleLoader__.load({
           : '不可用'
       const modelDeployWarning = data?.modelDeploy?.enabled === true && data.modelDeploy.ok === false
       const dotTone = error !== null
-        ? (live.length > 0 ? 'warn' : 'error')
+        ? (shown.length > 0 ? 'warn' : 'error')
         : data === null
           ? 'idle'
-          : live.length > 0
-            ? (modelDeployWarning ? 'warn' : 'ok')
+          : shown.length > 0
+            ? (modelDeployWarning || !allWithData ? 'warn' : 'ok')
             : 'idle'
       const dotNote = error !== null
         ? `读取失败：${error}`
         : modelDeployWarning
           ? `ModelDeploy 数据源不可用：${data.modelDeploy.error ?? '未知错误'}`
-          : live.length > 0 ? '模型服务在线' : '暂无在线服务'
+          : shown.length > 0
+            ? (allWithData ? '模型服务在线' : '部分模型服务缺少请求数据')
+            : '暂无模型服务'
       const refresh = () => {
         if (!syncing) void load(true)
       }
@@ -809,7 +809,7 @@ window.__ModuleLoader__.load({
             }, h(SidebarSettingsIcon)),
           ),
         ),
-        live.length > 0
+        shown.length > 0
           ? h('button', {
             className: 'vll-side-row',
             type: 'button',
@@ -818,7 +818,7 @@ window.__ModuleLoader__.load({
             onClick: open,
           },
             h('div', { className: 'vll-side-grid' },
-              live.map((provider) => h('div', {
+              shown.map((provider) => h('div', {
                 key: provider.id,
                 className: 'vll-side-cell',
                 title: `${provider.displayName || provider.id} · 处理中 ${formatCount(provider.running)}，排队 ${formatCount(provider.waiting)}`,
@@ -833,7 +833,7 @@ window.__ModuleLoader__.load({
               ? '读取中…'
               : error !== null && data === null
                 ? `读取失败：${error}`
-                : '暂无在线服务'),
+                : '暂无模型服务'),
       )
     }
 
