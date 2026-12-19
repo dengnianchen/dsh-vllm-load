@@ -145,7 +145,7 @@ window.__ModuleLoader__.load({
 .vll-side-row:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:-1px}
 .vll-side-row:hover .vll-side-name{color:var(--dsw-alias-label-primary)}
 .vll-side-cell{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:0;padding:2px 0 1px}
-.vll-side-name{display:block;width:100%;max-width:100%;font-size:10px;line-height:14px;color:var(--dsw-alias-label-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vll-side-name{display:block;width:100%;max-width:100%;font-size:5px;line-height:7px;color:var(--dsw-alias-label-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .vll-side-note{padding:2px 0 1px;font-size:10.5px;line-height:16px;color:var(--dsw-alias-label-secondary)}
 @media (max-width:900px){.vll-summary{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media (max-width:820px){.vll-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}
