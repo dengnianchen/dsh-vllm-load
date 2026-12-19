@@ -123,6 +123,29 @@ window.__ModuleLoader__.load({
 .vll-set-btn[data-variant="primary"]{border-color:transparent;background:var(--dsw-alias-button-primary-fill);color:var(--dsw-alias-label-primary-foreground)}
 .vll-set-btn:disabled{opacity:.55;cursor:default}
 .vll-set-steps{margin:0;padding-left:18px;font-size:12px;line-height:19px;color:var(--dsw-alias-label-secondary)}
+.vll-side{box-sizing:border-box;display:flex;flex:0 0 100%;flex-direction:column;gap:6px;width:100%;min-width:0;margin:0;padding:8px 10px 10px;border-top:.5px solid var(--dsw-alias-border-l1);color:var(--dsw-alias-label-secondary);font-size:12px;line-height:16px}
+[class*='footerActions']:has(.vll-side),[class*='footer-actions']:has(.vll-side){flex-wrap:wrap;align-content:flex-start}
+.vll-side-head{display:flex;align-items:center;gap:6px;min-width:0}
+.vll-side-headmain{display:flex;align-items:center;gap:6px;flex:1 1 auto;min-width:0}
+.vll-side-dot{flex:none;width:6px;height:6px;border-radius:50%;background:var(--dsw-alias-state-idle-primary)}
+.vll-side-dot[data-tone="ok"]{background:var(--dsw-alias-state-success-primary)}
+.vll-side-dot[data-tone="warn"]{background:var(--dsw-alias-state-warn-primary)}
+.vll-side-dot[data-tone="error"]{background:var(--dsw-alias-state-error-primary)}
+.vll-side-title{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11.5px;font-weight:640;line-height:18px;color:var(--dsw-alias-label-primary)}
+.vll-side-stamp{flex:none;font-size:10.5px;line-height:18px;color:var(--dsw-alias-label-secondary);font-variant-numeric:tabular-nums}
+.vll-side-tools{display:flex;align-items:center;gap:2px;flex:none;margin-right:-2px}
+.vll-side-tool{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;padding:0;border:none;border-radius:5px;background:transparent;color:var(--dsw-alias-label-secondary);cursor:pointer}
+.vll-side-tool:hover:not(:disabled){background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary)}
+.vll-side-tool:disabled{opacity:.45;cursor:default}
+.vll-side-tool:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px}
+.vll-side-tool[data-spin="true"] svg{animation:vll-spin .9s linear infinite}
+.vll-side-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 8px}
+.vll-side-item{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:0;padding:4px 2px 2px;border:none;border-radius:8px;background:transparent;color:inherit;font:inherit;cursor:pointer}
+.vll-side-item:hover{background:var(--dsw-alias-bg-layer-2)}
+.vll-side-item:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:-1px}
+.vll-side-item:hover .vll-side-name{color:var(--dsw-alias-label-primary)}
+.vll-side-name{max-width:100%;font-size:10.5px;line-height:15px;color:var(--dsw-alias-label-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vll-side-note{padding:2px 0 1px;font-size:10.5px;line-height:16px;color:var(--dsw-alias-label-secondary)}
 @media (max-width:900px){.vll-summary{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media (max-width:820px){.vll-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media (max-width:720px){.vll-load{padding:18px}.vll-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.vll-cards{grid-template-columns:minmax(0,1fr)}}
@@ -292,7 +315,7 @@ window.__ModuleLoader__.load({
     /**
      * Ring at the top right of a provider card: green segment is processing
      * requests, yellow segment is queued requests, and the center shows their sum.
-     * @param {{ running: number|null|undefined, waiting: number|null|undefined }} props - request counts.
+     * @param {{ running: number|null|undefined, waiting: number|null|undefined, size?: number, showLabel?: boolean }} props - request counts and sizing.
      */
     function RequestRing(props) {
       const known = Number.isFinite(props.running) && Number.isFinite(props.waiting)
@@ -300,7 +323,9 @@ window.__ModuleLoader__.load({
       const queued = known ? Math.max(0, props.waiting) : 0
       const total = known ? running + queued : null
       const totalText = known ? formatRingTotal(total) : '—'
-      const fontSize = totalText.length >= 5 ? 13 : totalText.length >= 4 ? 15 : 19
+      const showLabel = props.showLabel !== false
+      const size = Number.isFinite(props.size) ? props.size : 64
+      const fontSize = totalText.length >= 5 ? 13 : totalText.length >= 4 ? 15 : showLabel ? 19 : 20
       const radius = 25
       const circumference = 2 * Math.PI * radius
       const runLength = total > 0 ? (running / total) * circumference : 0
@@ -314,6 +339,7 @@ window.__ModuleLoader__.load({
         viewBox: '0 0 64 64',
         role: 'img',
         'aria-label': label,
+        style: { width: `${size}px`, height: `${size}px` },
       },
         h('circle', { className: 'vll-ring-track', cx: 32, cy: 32, r: radius }),
         runLength > 0
@@ -341,12 +367,14 @@ window.__ModuleLoader__.load({
         h('text', {
           className: 'vll-ring-total',
           x: 32,
-          y: 31,
+          y: showLabel ? 31 : 32,
           textAnchor: 'middle',
           dominantBaseline: 'central',
           style: { fontSize: `${fontSize}px` },
         }, totalText),
-        h('text', { className: 'vll-ring-label', x: 32, y: 46, textAnchor: 'middle' }, '请求'),
+        showLabel
+          ? h('text', { className: 'vll-ring-label', x: 32, y: 46, textAnchor: 'middle' }, '请求')
+          : null,
       )
     }
 
@@ -451,6 +479,44 @@ window.__ModuleLoader__.load({
           strokeLinecap: 'round',
         }),
         h('circle', { cx: 12, cy: 13.5, r: 1.7, fill: 'currentColor' }),
+      )
+    }
+
+    /** Small refresh glyph for the sidebar panel header. */
+    function SidebarRefreshIcon() {
+      return h('svg', { width: 16, height: 16, viewBox: '0 0 16 16', fill: 'none', 'aria-hidden': 'true' },
+        h('path', {
+          d: 'M13.5 8a5.5 5.5 0 1 1-1.9-4.16',
+          stroke: 'currentColor',
+          strokeWidth: 1.6,
+          strokeLinecap: 'round',
+        }),
+        h('path', {
+          d: 'M13.6 1.9v3.1h-3.1',
+          stroke: 'currentColor',
+          strokeWidth: 1.6,
+          strokeLinecap: 'round',
+          strokeLinejoin: 'round',
+        }),
+      )
+    }
+
+    /** Open-panel glyph for the sidebar panel header. */
+    function SidebarOpenIcon() {
+      return h('svg', { width: 16, height: 16, viewBox: '0 0 16 16', fill: 'none', 'aria-hidden': 'true' },
+        h('path', {
+          d: 'M6.5 3.5h6v6',
+          stroke: 'currentColor',
+          strokeWidth: 1.5,
+          strokeLinecap: 'round',
+          strokeLinejoin: 'round',
+        }),
+        h('path', {
+          d: 'M12.2 3.8 4.6 11.4',
+          stroke: 'currentColor',
+          strokeWidth: 1.5,
+          strokeLinecap: 'round',
+        }),
       )
     }
 
@@ -603,6 +669,163 @@ window.__ModuleLoader__.load({
             )
             : null,
         ),
+      )
+    }
+
+    /**
+     * Compact left-sidebar panel: up to four live model services' request rings.
+     * @param {{ wide: boolean, onOpen: () => void }} props - owner row state and panel opener.
+     */
+    function SidebarPanel(props) {
+      const wide = props.wide !== false
+      const [state, setState] = React.useState({ data: null, error: null, loading: true })
+      const [syncing, setSyncing] = React.useState(false)
+      const aliveRef = React.useRef(true)
+      const intervalRef = React.useRef(2000)
+      const timerRef = React.useRef(undefined)
+      const controllerRef = React.useRef(undefined)
+
+      const load = React.useCallback(async (force) => {
+        controllerRef.current?.abort()
+        const controller = new AbortController()
+        controllerRef.current = controller
+        if (force) setSyncing(true)
+        try {
+          const response = await fetch(`${STATE_ROUTE}${force ? '?force=1' : ''}`, {
+            headers: { accept: 'application/json' },
+            credentials: 'same-origin',
+            cache: 'no-store',
+            signal: controller.signal,
+          })
+          const text = await response.text()
+          if (!response.ok) throw new Error(`接口返回 HTTP ${response.status}`)
+          const body = text === '' ? null : JSON.parse(text)
+          if (!aliveRef.current || controller.signal.aborted) return
+          setState({ data: body, error: null, loading: false })
+          if (Number.isFinite(body?.refreshMs) && body.refreshMs > 0) {
+            intervalRef.current = Math.max(1500, Math.min(10000, body.refreshMs))
+          }
+        } catch (caught) {
+          if (!aliveRef.current || controller.signal.aborted) return
+          setState((previous) => ({ data: previous.data, error: formatError(caught), loading: false }))
+        } finally {
+          if (aliveRef.current) setSyncing(false)
+        }
+      }, [])
+
+      React.useEffect(() => {
+        if (!wide) return undefined
+        aliveRef.current = true
+        let stopped = false
+        const tick = async () => {
+          if (stopped) return
+          await load(false)
+          if (stopped) return
+          timerRef.current = window.setTimeout(tick, intervalRef.current)
+        }
+        const wake = () => {
+          if (!stopped && document.visibilityState === 'visible') void load(false)
+        }
+        void tick()
+        document.addEventListener('visibilitychange', wake)
+        window.addEventListener('focus', wake)
+        return () => {
+          stopped = true
+          aliveRef.current = false
+          window.clearTimeout(timerRef.current)
+          controllerRef.current?.abort()
+          document.removeEventListener('visibilitychange', wake)
+          window.removeEventListener('focus', wake)
+        }
+      }, [wide, load])
+
+      if (!wide) return null
+
+      const data = state.data
+      const error = state.error
+      const providers = Array.isArray(data?.providers) ? data.providers : []
+      const live = providers
+        .filter((provider) => provider.status === 'online'
+          && Number.isFinite(provider.running)
+          && Number.isFinite(provider.waiting))
+        .slice(0, 4)
+      const stamp = Number.isFinite(data?.generatedAt)
+        ? `更新于 ${clock(data.generatedAt)}`
+        : state.loading
+          ? '读取中'
+          : '不可用'
+      const modelDeployWarning = data?.modelDeploy?.enabled === true && data.modelDeploy.ok === false
+      const dotTone = error !== null
+        ? (live.length > 0 ? 'warn' : 'error')
+        : data === null
+          ? 'idle'
+          : live.length > 0
+            ? (modelDeployWarning ? 'warn' : 'ok')
+            : 'idle'
+      const dotNote = error !== null
+        ? `读取失败：${error}`
+        : modelDeployWarning
+          ? `ModelDeploy 数据源不可用：${data.modelDeploy.error ?? '未知错误'}`
+          : live.length > 0 ? '模型服务在线' : '暂无在线服务'
+      const refresh = () => {
+        if (!syncing) void load(true)
+      }
+      const open = () => {
+        if (typeof props.onOpen === 'function') props.onOpen()
+      }
+
+      return h('div', { className: 'vll-side', role: 'group', 'aria-label': '模型负载' },
+        h('style', null, CSS),
+        h('div', { className: 'vll-side-head' },
+          h('div', { className: 'vll-side-headmain' },
+            h('span', {
+              className: 'vll-side-dot',
+              'data-tone': dotTone,
+              title: dotNote,
+              'aria-label': dotNote,
+              role: 'img',
+            }),
+            h('span', { className: 'vll-side-title' }, '模型负载'),
+            h('span', { className: 'vll-side-stamp' }, stamp),
+          ),
+          h('div', { className: 'vll-side-tools' },
+            h('button', {
+              className: 'vll-side-tool',
+              type: 'button',
+              title: syncing ? '刷新中…' : '刷新模型负载',
+              'aria-label': syncing ? '刷新中' : '刷新模型负载',
+              'data-spin': syncing ? 'true' : 'false',
+              disabled: syncing,
+              onClick: refresh,
+            }, h(SidebarRefreshIcon)),
+            h('button', {
+              className: 'vll-side-tool',
+              type: 'button',
+              title: '打开模型负载面板',
+              'aria-label': '打开模型负载面板',
+              onClick: open,
+            }, h(SidebarOpenIcon)),
+          ),
+        ),
+        live.length > 0
+          ? h('div', { className: 'vll-side-grid' },
+            live.map((provider) => h('button', {
+              key: provider.id,
+              className: 'vll-side-item',
+              type: 'button',
+              title: `${provider.displayName || provider.id} · 处理中 ${formatCount(provider.running)}，排队 ${formatCount(provider.waiting)} · 打开模型负载面板`,
+              onClick: open,
+            },
+              h(RequestRing, { running: provider.running, waiting: provider.waiting, size: 42, showLabel: false }),
+              h('span', { className: 'vll-side-name' }, provider.displayName || provider.id),
+            )),
+          )
+          : h('div', { className: 'vll-side-note' },
+            state.loading && data === null
+              ? '读取中…'
+              : error !== null && data === null
+                ? `读取失败：${error}`
+                : '暂无在线服务'),
       )
     }
 
@@ -787,6 +1010,21 @@ window.__ModuleLoader__.load({
     return {
       inject: ['slots'],
       apply(ctx) {
+        const openPanel = () => {
+          const layout = ctx.get('layout')
+          if (layout !== undefined && typeof layout.selectPanel === 'function') layout.selectPanel(PANEL_ID)
+        }
+
+        // Compact sidebar-foot panel: up to four live services' request rings.
+        ctx.effect(() => ctx.slots.inject('sidebar.footer.action', () => ctx.slots.register({
+          name: 'sidebar.footer.action',
+          id: PANEL_ID,
+          order: 30,
+        }, (owner) => h(SidebarPanel, {
+          wide: owner?.wide !== false,
+          onOpen: openPanel,
+        }))), 'vllm-load: sidebar panel')
+
         // The dashboard is a global panel: a left-sidebar entry plus the main
         // panel body the shell renders when that entry is selected.
         ctx.effect(() => ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
