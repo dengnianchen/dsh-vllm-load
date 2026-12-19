@@ -139,12 +139,12 @@ window.__ModuleLoader__.load({
 .vll-side-tool:disabled{opacity:.45;cursor:default}
 .vll-side-tool:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px}
 .vll-side-tool[data-spin="true"] svg{animation:vll-spin .9s linear infinite}
-.vll-side-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 8px}
-.vll-side-item{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:0;padding:4px 2px 2px;border:none;border-radius:8px;background:transparent;color:inherit;font:inherit;cursor:pointer}
+.vll-side-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px 2px}
+.vll-side-item{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:0;padding:2px 0 1px;border:none;border-radius:8px;background:transparent;color:inherit;font:inherit;cursor:pointer}
 .vll-side-item:hover{background:var(--dsw-alias-bg-layer-2)}
 .vll-side-item:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:-1px}
 .vll-side-item:hover .vll-side-name{color:var(--dsw-alias-label-primary)}
-.vll-side-name{max-width:100%;font-size:10.5px;line-height:15px;color:var(--dsw-alias-label-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vll-side-name{display:block;width:100%;max-width:100%;font-size:10px;line-height:14px;color:var(--dsw-alias-label-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .vll-side-note{padding:2px 0 1px;font-size:10.5px;line-height:16px;color:var(--dsw-alias-label-secondary)}
 @media (max-width:900px){.vll-summary{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media (max-width:820px){.vll-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}
@@ -816,7 +816,7 @@ window.__ModuleLoader__.load({
               title: `${provider.displayName || provider.id} · 处理中 ${formatCount(provider.running)}，排队 ${formatCount(provider.waiting)} · 打开模型负载面板`,
               onClick: open,
             },
-              h(RequestRing, { running: provider.running, waiting: provider.waiting, size: 42, showLabel: false }),
+              h(RequestRing, { running: provider.running, waiting: provider.waiting, size: 60, showLabel: false }),
               h('span', { className: 'vll-side-name' }, provider.displayName || provider.id),
             )),
           )
