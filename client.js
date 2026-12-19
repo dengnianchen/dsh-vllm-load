@@ -140,10 +140,11 @@ window.__ModuleLoader__.load({
 .vll-side-tool:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px}
 .vll-side-tool[data-spin="true"] svg{animation:vll-spin .9s linear infinite}
 .vll-side-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px 2px}
-.vll-side-item{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:0;padding:2px 0 1px;border:none;border-radius:8px;background:transparent;color:inherit;font:inherit;cursor:pointer}
-.vll-side-item:hover{background:var(--dsw-alias-bg-layer-2)}
-.vll-side-item:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:-1px}
-.vll-side-item:hover .vll-side-name{color:var(--dsw-alias-label-primary)}
+.vll-side-row{display:block;width:100%;min-width:0;padding:0;border:none;border-radius:8px;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.vll-side-row:hover{background:var(--dsw-alias-bg-layer-2)}
+.vll-side-row:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:-1px}
+.vll-side-row:hover .vll-side-name{color:var(--dsw-alias-label-primary)}
+.vll-side-cell{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:0;padding:2px 0 1px}
 .vll-side-name{display:block;width:100%;max-width:100%;font-size:10px;line-height:14px;color:var(--dsw-alias-label-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .vll-side-note{padding:2px 0 1px;font-size:10.5px;line-height:16px;color:var(--dsw-alias-label-secondary)}
 @media (max-width:900px){.vll-summary{grid-template-columns:repeat(3,minmax(0,1fr))}}
@@ -501,21 +502,19 @@ window.__ModuleLoader__.load({
       )
     }
 
-    /** Open-panel glyph for the sidebar panel header. */
-    function SidebarOpenIcon() {
-      return h('svg', { width: 16, height: 16, viewBox: '0 0 16 16', fill: 'none', 'aria-hidden': 'true' },
+    /** Settings gear for the sidebar panel header. */
+    function SidebarSettingsIcon() {
+      return h('svg', { width: 14, height: 14, viewBox: '0 0 16 16', fill: 'none', 'aria-hidden': 'true' },
         h('path', {
-          d: 'M6.5 3.5h6v6',
+          d: 'M8 10.2a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4Z',
           stroke: 'currentColor',
-          strokeWidth: 1.5,
-          strokeLinecap: 'round',
-          strokeLinejoin: 'round',
+          strokeWidth: 1.4,
         }),
         h('path', {
-          d: 'M12.2 3.8 4.6 11.4',
+          d: 'M13.1 9.6a1.1 1.1 0 0 0 .22 1.21l.04.04a1.33 1.33 0 1 1-1.88 1.88l-.04-.04a1.1 1.1 0 0 0-1.21-.22 1.1 1.1 0 0 0-.67 1.01v.11a1.33 1.33 0 1 1-2.66 0v-.06a1.1 1.1 0 0 0-.72-1.01 1.1 1.1 0 0 0-1.21.22l-.04.04a1.33 1.33 0 1 1-1.88-1.88l.04-.04a1.1 1.1 0 0 0 .22-1.21 1.1 1.1 0 0 0-1.01-.67h-.11a1.33 1.33 0 1 1 0-2.66h.06a1.1 1.1 0 0 0 1.01-.72 1.1 1.1 0 0 0-.22-1.21l-.04-.04a1.33 1.33 0 1 1 1.88-1.88l.04.04a1.1 1.1 0 0 0 1.21.22h.05a1.1 1.1 0 0 0 .67-1.01v-.11a1.33 1.33 0 1 1 2.66 0v.06a1.1 1.1 0 0 0 .67 1.01 1.1 1.1 0 0 0 1.21-.22l.04-.04a1.33 1.33 0 1 1 1.88 1.88l-.04.04a1.1 1.1 0 0 0-.22 1.21v.05a1.1 1.1 0 0 0 1.01.67h.11a1.33 1.33 0 1 1 0 2.66h-.06a1.1 1.1 0 0 0-1.01.67Z',
           stroke: 'currentColor',
-          strokeWidth: 1.5,
-          strokeLinecap: 'round',
+          strokeWidth: 1.2,
+          strokeLinejoin: 'round',
         }),
       )
     }
@@ -773,6 +772,9 @@ window.__ModuleLoader__.load({
       const open = () => {
         if (typeof props.onOpen === 'function') props.onOpen()
       }
+      const openSettings = () => {
+        if (typeof props.onSettings === 'function') props.onSettings()
+      }
 
       return h('div', { className: 'vll-side', role: 'group', 'aria-label': '模型负载' },
         h('style', null, CSS),
@@ -801,24 +803,30 @@ window.__ModuleLoader__.load({
             h('button', {
               className: 'vll-side-tool',
               type: 'button',
-              title: '打开模型负载面板',
-              'aria-label': '打开模型负载面板',
-              onClick: open,
-            }, h(SidebarOpenIcon)),
+              title: '模型负载设置',
+              'aria-label': '模型负载设置',
+              onClick: openSettings,
+            }, h(SidebarSettingsIcon)),
           ),
         ),
         live.length > 0
-          ? h('div', { className: 'vll-side-grid' },
-            live.map((provider) => h('button', {
-              key: provider.id,
-              className: 'vll-side-item',
-              type: 'button',
-              title: `${provider.displayName || provider.id} · 处理中 ${formatCount(provider.running)}，排队 ${formatCount(provider.waiting)} · 打开模型负载面板`,
-              onClick: open,
-            },
-              h(RequestRing, { running: provider.running, waiting: provider.waiting, size: 60, showLabel: false }),
-              h('span', { className: 'vll-side-name' }, provider.displayName || provider.id),
-            )),
+          ? h('button', {
+            className: 'vll-side-row',
+            type: 'button',
+            title: '打开模型负载面板',
+            'aria-label': '打开模型负载面板',
+            onClick: open,
+          },
+            h('div', { className: 'vll-side-grid' },
+              live.map((provider) => h('div', {
+                key: provider.id,
+                className: 'vll-side-cell',
+                title: `${provider.displayName || provider.id} · 处理中 ${formatCount(provider.running)}，排队 ${formatCount(provider.waiting)}`,
+              },
+                h(RequestRing, { running: provider.running, waiting: provider.waiting, size: 60, showLabel: false }),
+                h('span', { className: 'vll-side-name' }, provider.displayName || provider.id),
+              )),
+            ),
           )
           : h('div', { className: 'vll-side-note' },
             state.loading && data === null
@@ -1014,6 +1022,35 @@ window.__ModuleLoader__.load({
           const layout = ctx.get('layout')
           if (layout !== undefined && typeof layout.selectPanel === 'function') layout.selectPanel(PANEL_ID)
         }
+        const openSettings = () => {
+          try {
+            for (const entry of ctx.slots.entriesOfSlot('sidebar.settings')) {
+              const declaration = entry?.store ?? entry?.options?.store
+              if (declaration === undefined) continue
+              const handle = typeof declaration === 'function' ? declaration() : declaration
+              const instance = typeof handle?.create === 'function' ? handle.create() : handle
+              const actions = instance?.actions
+              if (actions === undefined) continue
+              if (typeof actions.openSection === 'function') {
+                actions.openSection(PANEL_ID)
+                return
+              }
+              if (typeof actions.open === 'function') {
+                actions.open()
+                return
+              }
+            }
+          } catch {
+            // Fall through to the shell's Settings shortcut.
+          }
+          try {
+            window.dispatchEvent(new KeyboardEvent('keydown', {
+              key: ',', code: 'Comma', ctrlKey: true, altKey: true, bubbles: true,
+            }))
+          } catch {
+            // No settings surface is available in this shell.
+          }
+        }
 
         // Compact sidebar-foot panel: up to four live services' request rings.
         ctx.effect(() => ctx.slots.inject('sidebar.footer.action', () => ctx.slots.register({
@@ -1023,6 +1060,7 @@ window.__ModuleLoader__.load({
         }, (owner) => h(SidebarPanel, {
           wide: owner?.wide !== false,
           onOpen: openPanel,
+          onSettings: openSettings,
         }))), 'vllm-load: sidebar panel')
 
         // The dashboard is a global panel: a left-sidebar entry plus the main
