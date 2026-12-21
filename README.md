@@ -1,6 +1,6 @@
 # dsh-vllm-load
 
-在左侧栏增加一个「模型负载」全局面板，实时展示**已配置 vLLM provider** 的负载：运行中 / 排队请求、KV 缓存占用、生成与输入吞吐、前缀缓存命中率。
+在左侧栏增加一个「模型负载」全局面板，实时展示**已配置 vLLM provider** 的负载：运行中 / 排队请求、排队耗时、KV 缓存占用、生成与输入吞吐、前缀缓存命中率。
 
 面板只读，不改任何 provider 配置；API Key 只在 Host 侧解析，不会进入浏览器。
 
@@ -14,6 +14,7 @@
 - **实时刷新**：默认每 3 秒轮询一次，所有 provider 并行拉取；单次请求超时 4 秒。Host 侧缓存快照，浏览器每 2 秒读取，手动点击「刷新」会立即触发一轮。
 - **负载指标**：
   - 运行中 / 排队请求：`vllm:num_requests_running`、`vllm:num_requests_waiting`（多 engine 求和）；
+  - 排队耗时：`vllm:request_queue_time_seconds_sum / _count` 的平均值；
   - KV 缓存：`vllm:kv_cache_usage_perc`（多 engine 取最高）；
   - 生成 / 输入吞吐：相邻两次采样的 `vllm:generation_tokens_total`、`vllm:prompt_tokens_total` 增量除以间隔；
   - 前缀缓存命中率：`vllm:prefix_cache_hits_total` / `vllm:prefix_cache_queries_total` 的增量比；
@@ -22,6 +23,7 @@
 - **掉线保留**：已确认过的 vLLM 服务暂时不可达时，卡片保留上次数字并标记离线 / 鉴权失败 / 读取失败；服务恢复后重新变绿。
 - **ModelDeploy 网关数据源**：只暴露 `/v1/models`、没有 `/metrics` 的智能体中心网关，如果出现在 ModelDeploy 面板（默认 `http://s-20261119201317-nldqd.ailab-agentshared.pjh-service.org.cn/`）里，Host 会读取其 `/data`，按网关公网 host 与 provider 的 `baseURL` 自动匹配：
   - 运行中 / 排队：`gateway.running_requests` / `gateway.queued_requests`；
+  - 排队耗时：`gateway.queue_stats.mean_ms`（PD 部署为当前有排队阶段的最大均值），缺失时回退到运行副本 `queue_ms` 的平均值；
   - KV 缓存：运行副本 `kv_cache_usage` 的最高值；
   - 生成吞吐：副本 `gen_tps` 之和；
   - 输入吞吐：`pd_stages` 的 `input_tps` 之和（单体部署没有该字段时显示 `—`）；
@@ -36,7 +38,7 @@
 ## 安装
 
 ```sh
-dsh plugin --profile web install github:dengnianchen/dsh-vllm-load#v0.1.0-alpha.13
+dsh plugin --profile web install github:dengnianchen/dsh-vllm-load#v0.1.0-alpha.14
 ```
 
 或在 Web GUI 的 **Plugins** 页添加。**首次安装**（新包名）需要重启宿主；之后同包名升级通常热生效。
@@ -107,6 +109,7 @@ DSH_HOME="$SB" dsh plugin --profile web install /home/dengnianchen/projects/dsh-
 
 ## 版本
 
+- `0.1.0-alpha.14` — 主面板卡片新增「排队耗时」指标：ModelDeploy 来源取 `queue_stats.mean_ms`（缺失时用副本 `queue_ms` 平均），直连 vLLM 取 `request_queue_time_seconds` 直方图均值；卡片指标区改为 4 列布局以容纳 7 项指标。
 - `0.1.0-alpha.13` — 侧栏圆环下的服务名称最多显示两行（超出省略）；圆环改为展示最多 4 个已配置 vLLM 服务，即使其中一个暂时没有请求数据也保留灰色圆环，不会再少显示。
 - `0.1.0-alpha.12` — 侧栏圆环下的服务名称字号改为 7px，并显式居中。
 - `0.1.0-alpha.11` — 侧栏圆环下的服务名称字号由 10px 再缩小一半到 5px。

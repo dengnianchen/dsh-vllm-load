@@ -27,6 +27,10 @@ vllm:generation_tokens_total{engine="1",model_name="DeepSeek-Test"} 50
 vllm:prompt_tokens_total{engine="0",model_name="DeepSeek-Test"} 1000
 vllm:prefix_cache_queries_total{engine="0",model_name="DeepSeek-Test"} 1000
 vllm:prefix_cache_hits_total{engine="0",model_name="DeepSeek-Test"} 250
+vllm:request_queue_time_seconds_sum{engine="0",model_name="DeepSeek-Test"} 4
+vllm:request_queue_time_seconds_count{engine="0",model_name="DeepSeek-Test"} 2
+vllm:request_queue_time_seconds_sum{engine="1",model_name="DeepSeek-Test"} 1
+vllm:request_queue_time_seconds_count{engine="1",model_name="DeepSeek-Test"} 2
 `
 
 const parsed = parseVllmMetrics(METRICS)
@@ -34,6 +38,7 @@ assert.equal(parsed.ok, true)
 assert.equal(parsed.running, 4)
 assert.equal(parsed.waiting, 2)
 assert.equal(parsed.kvCachePct, 90)
+assert.equal(parsed.queueMs, 1250)
 assert.equal(parsed.awake, true)
 assert.equal(parsed.engines, 2)
 assert.deepEqual(parsed.models, ['DeepSeek-Test'])
@@ -111,7 +116,7 @@ const pdService = {
     url: 'http://s-20261214225723-gl4f9.ailab-agentshared.pjh-service.org.cn',
     running_requests: 135,
     queued_requests: 86,
-    queue_stats: { running: 135, queued: 86 },
+    queue_stats: { running: 135, queued: 86, mean_ms: 682 },
   },
   replicas: [
     { status: 'RUNNING', reqs_running: 30, gen_tps: 100.5, kv_cache_usage: 0.2, cache_hit_rate: 0.7 },
@@ -127,6 +132,7 @@ assert.equal(pd.status, 'online')
 assert.equal(pd.data.running, 135)
 assert.equal(pd.data.waiting, 86)
 assert.equal(pd.data.kvCachePct, 40)
+assert.equal(pd.data.queueMs, 682)
 assert.equal(pd.data.genTps, 151)
 assert.equal(pd.data.promptTps, 1234.5)
 assert.equal(pd.data.prefixHitPct, 70)
@@ -147,7 +153,7 @@ const singleService = {
     queued_requests: 0,
   },
   replicas: [
-    { status: 'RUNNING', reqs_running: 48, gen_tps: 4414.7, kv_cache_usage: 0.3816, cache_hit_rate: 0.837 },
+    { status: 'RUNNING', reqs_running: 48, gen_tps: 4414.7, kv_cache_usage: 0.3816, cache_hit_rate: 0.837, queue_ms: 120 },
   ],
   pd_stages: {},
 }
@@ -156,6 +162,7 @@ assert.equal(single.status, 'online')
 assert.equal(single.data.running, 48)
 assert.equal(single.data.waiting, 0)
 assert.equal(single.data.kvCachePct, 38.2)
+assert.equal(single.data.queueMs, 120)
 assert.equal(single.data.genTps, 4414.7)
 assert.equal(single.data.promptTps, null)
 assert.equal(single.data.prefixHitPct, 83.7)
