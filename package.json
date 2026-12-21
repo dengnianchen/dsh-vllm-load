@@ -1,7 +1,7 @@
 {
   "name": "@dyapple/dsh-vllm-load",
-  "version": "0.1.0-alpha.14",
-  "description": "模型服务负载看板：在左侧栏全局面板实时展示已配置 vLLM provider 的运行/排队请求、KV 缓存、吞吐与前缀缓存命中率。",
+  "version": "0.1.0-beta.1",
+  "description": "模型服务负载看板：在左侧栏全局面板实时展示已配置 vLLM provider 的运行/排队请求、排队耗时、KV 缓存、吞吐与前缀缓存命中率，并在侧栏提供请求圆环小面板。",
   "type": "module",
   "main": "index.js",
   "icon": "./icon.svg",
