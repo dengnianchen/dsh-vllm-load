@@ -228,7 +228,7 @@ function parseLabels(text) {
  * Multiple engines are aggregated: request gauges and token counters are
  * summed, while KV-cache usage takes the busiest engine.
  * @param {string} text - `/metrics` response body.
- * @returns {{ ok: true, running: number|null, waiting: number|null, kvCachePct: number|null, awake: boolean|null, engines: number, models: string[], counters: { gen: number, prompt: number, queries: number, hits: number } } | { ok: false }} parsed metrics.
+ * @returns {{ ok: true, running: number|null, waiting: number|null, kvCachePct: number|null, queueMs: number|null, awake: boolean|null, engines: number, models: string[], counters: { gen: number, prompt: number, queries: number, hits: number } } | { ok: false }} parsed metrics.
  */
 export function parseVllmMetrics(text) {
   const input = typeof text === 'string' ? text : ''
@@ -243,10 +243,14 @@ export function parseVllmMetrics(text) {
   let prompt = 0
   let queries = 0
   let hits = 0
+  let queueSum = 0
+  let queueCount = 0
   let genSeen = false
   let promptSeen = false
   let queriesSeen = false
   let hitsSeen = false
+  let queueSumSeen = false
+  let queueCountSeen = false
   const engines = new Set()
   const models = new Set()
 
@@ -310,6 +314,14 @@ export function parseVllmMetrics(text) {
         hits += value
         hitsSeen = true
         break
+      case 'vllm:request_queue_time_seconds_sum':
+        queueSum += value
+        queueSumSeen = true
+        break
+      case 'vllm:request_queue_time_seconds_count':
+        queueCount += value
+        queueCountSeen = true
+        break
       default:
         break
     }
@@ -321,6 +333,9 @@ export function parseVllmMetrics(text) {
     running: runningSeen ? round(running, 2) : null,
     waiting: waitingSeen ? round(waiting, 2) : null,
     kvCachePct: kvSeen && kvCachePct !== null ? round(kvCachePct * 100, 1) : null,
+    queueMs: queueSumSeen && queueCountSeen && queueCount > 0
+      ? round((queueSum / queueCount) * 1000, 1)
+      : null,
     awake,
     engines: engines.size === 0 ? 1 : engines.size,
     models: [...models],
@@ -678,6 +693,14 @@ export function modelDeployDataOf(service) {
     ?? numberOrNull(queue.queued)
     ?? sumKnown(replicas.map(replica => numberOrNull(replica.reqs_queued)))
 
+  const replicaQueue = runningReplicas
+    .map(replica => numberOrNull(replica.queue_ms))
+    .filter(value => value !== null)
+  const queueMs = numberOrNull(queue.mean_ms)
+    ?? (replicaQueue.length > 0
+      ? round(replicaQueue.reduce((sum, value) => sum + value, 0) / replicaQueue.length, 1)
+      : null)
+
   const kvValues = (runningReplicas.length > 0 ? runningReplicas : replicas)
     .map(replica => numberOrNull(replica.kv_cache_usage))
     .filter(value => value !== null)
@@ -733,6 +756,7 @@ export function modelDeployDataOf(service) {
       running: running === null ? null : round(running, 2),
       waiting: waiting === null ? null : round(waiting, 2),
       kvCachePct,
+      queueMs,
       genTps,
       promptTps,
       prefixHitPct,
@@ -1056,6 +1080,7 @@ function buildSnapshot(records, settings, configured, loading, modelDeploy) {
       running: data?.running ?? null,
       waiting: data?.waiting ?? null,
       kvCachePct: data?.kvCachePct ?? null,
+      queueMs: data?.queueMs ?? null,
       genTps: data?.genTps ?? null,
       promptTps: data?.promptTps ?? null,
       prefixHitPct: data?.prefixHitPct ?? null,

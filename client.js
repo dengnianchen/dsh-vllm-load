@@ -67,7 +67,7 @@ window.__ModuleLoader__.load({
 .vll-card-status[data-tone="error"]{color:var(--dsw-alias-state-error-primary)}
 .vll-card-status[data-tone="idle"]{color:var(--dsw-alias-label-secondary)}
 .vll-models{font-size:11.5px;line-height:17px;color:var(--dsw-alias-label-secondary);overflow-wrap:anywhere}
-.vll-kpis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px}
+.vll-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
 .vll-kpi{min-width:0;display:flex;flex-direction:column;gap:3px}
 .vll-kpi-label{font-size:10.5px;line-height:14px;color:var(--dsw-alias-label-secondary);white-space:nowrap}
 .vll-kpi-value{font-size:17px;line-height:22px;font-weight:650;letter-spacing:-.01em;font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -187,6 +187,28 @@ window.__ModuleLoader__.load({
       if (value >= 1000) return `${(value / 1000).toFixed(1)}k`
       if (value >= 100) return String(Math.round(value))
       return value.toFixed(1)
+    }
+
+    /** @param {number|null|undefined} value - milliseconds. @returns {{ value: string, unit?: string }} compact duration. */
+    function formatDuration(value) {
+      if (!Number.isFinite(value)) return { value: '—' }
+      if (value >= 60000) {
+        const minutes = value / 60000
+        return { value: minutes >= 10 ? String(Math.round(minutes)) : minutes.toFixed(1), unit: 'min' }
+      }
+      if (value >= 1000) {
+        const seconds = value / 1000
+        return { value: seconds >= 10 ? String(Math.round(seconds)) : seconds.toFixed(1), unit: 's' }
+      }
+      return { value: String(Math.round(Math.max(0, value))), unit: 'ms' }
+    }
+
+    /** @param {number|null|undefined} value - queue wait in milliseconds. @returns {'warn'|'error'|undefined} tone. */
+    function queueTone(value) {
+      if (!Number.isFinite(value)) return undefined
+      if (value >= 10000) return 'error'
+      if (value >= 2000) return 'warn'
+      return undefined
     }
 
     /** @param {number|null|undefined} value - KV-cache percentage. @returns {'brand'|'warn'|'error'} tone. */
@@ -390,6 +412,7 @@ window.__ModuleLoader__.load({
       const online = status === 'online'
       const kv = provider.kvCachePct
       const waiting = provider.waiting
+      const queue = formatDuration(provider.queueMs)
       const models = Array.isArray(provider.models) && provider.models.length > 0 ? provider.models.join(' · ') : '未声明模型'
       const engines = Number.isFinite(provider.engines) && provider.engines > 1 ? ` · ${provider.engines} engines` : ''
       const replicas = Number.isFinite(provider.replicas) && provider.replicas > 0 ? ` · ${provider.replicas} 副本` : ''
@@ -426,6 +449,7 @@ window.__ModuleLoader__.load({
         h('div', { className: 'vll-kpis' },
           h(Kpi, { label: '运行中', value: formatCount(provider.running), unit: '请求' }),
           h(Kpi, { label: '排队中', value: formatCount(waiting), unit: '请求', tone: Number.isFinite(waiting) && waiting > 0 ? 'warn' : undefined }),
+          h(Kpi, { label: '排队耗时', value: queue.value, unit: queue.unit, tone: queueTone(provider.queueMs) }),
           h(Kpi, { label: 'KV 缓存', value: formatPct(kv), tone: kvTone(kv), bar: Number.isFinite(kv) ? kv : 0 }),
           h(Kpi, { label: '生成速度', value: formatRate(provider.genTps), unit: 'tok/s' }),
           h(Kpi, { label: '输入速度', value: formatRate(provider.promptTps), unit: 'tok/s' }),

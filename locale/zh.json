@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "模型服务负载",
-    "description": "在左侧栏增加「模型负载」全局面板，实时展示已配置 vLLM provider 的负载：运行中/排队请求、KV 缓存占用、生成与输入吞吐、前缀缓存命中率；卡片右上角用环形图显示处理中（绿）与排队（黄）请求及总请求数。左侧栏底部还提供一个小面板，展示最多 4 个在线模型服务的请求圆环。Host 半边自动读取 llm-pi-ai 的 providers，探测各端点的 /metrics 与 /v1/models，只纳入 vLLM 服务，默认每 3 秒刷新；服务不可达时保留上次数据并标记离线，网关未暴露 /metrics 的 vLLM 后端以灰色「无指标」卡片列出。对智能体中心这类网关型 vLLM，插件还可用 modelDeployCookieRef 指定的凭据读取 ModelDeploy 面板的 /data，按网关 host 自动匹配并显示队列、KV、吞吐与命中率；Cookie 过期或未配置时在顶部提示，Cookie 只在 Host 侧使用。可在「设置 → 模型负载」里直接填写或清除登录 Cookie、修改面板地址；面板只读，不修改 provider 配置；API Key 只在 Host 侧解析，不会发送到浏览器。也可在插件 config 中用 include 强制纳入某个 provider、用 exclude 排除，调整 refreshMs / timeoutMs / historySize，或用 modelDeployUrl / modelDeployCookieRef 配置 ModelDeploy 数据源。"
+    "description": "在左侧栏增加「模型负载」全局面板，实时展示已配置 vLLM provider 的负载：运行中/排队请求、排队耗时、KV 缓存占用、生成与输入吞吐、前缀缓存命中率；卡片右上角用环形图显示处理中（绿）与排队（黄）请求及总请求数。左侧栏底部还提供一个小面板，展示最多 4 个在线模型服务的请求圆环。Host 半边自动读取 llm-pi-ai 的 providers，探测各端点的 /metrics 与 /v1/models，只纳入 vLLM 服务，默认每 3 秒刷新；服务不可达时保留上次数据并标记离线，网关未暴露 /metrics 的 vLLM 后端以灰色「无指标」卡片列出。对智能体中心这类网关型 vLLM，插件还可用 modelDeployCookieRef 指定的凭据读取 ModelDeploy 面板的 /data，按网关 host 自动匹配并显示队列、KV、吞吐与命中率；Cookie 过期或未配置时在顶部提示，Cookie 只在 Host 侧使用。可在「设置 → 模型负载」里直接填写或清除登录 Cookie、修改面板地址；面板只读，不修改 provider 配置；API Key 只在 Host 侧解析，不会发送到浏览器。也可在插件 config 中用 include 强制纳入某个 provider、用 exclude 排除，调整 refreshMs / timeoutMs / historySize，或用 modelDeployUrl / modelDeployCookieRef 配置 ModelDeploy 数据源。"
   }
 }
