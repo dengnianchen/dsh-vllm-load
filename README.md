@@ -38,7 +38,7 @@
 ## 安装
 
 ```sh
-dsh plugin --profile web install github:dengnianchen/dsh-vllm-load#v0.1.0-alpha.14
+dsh plugin --profile web install github:dengnianchen/dsh-vllm-load#v0.1.0-beta.1
 ```
 
 或在 Web GUI 的 **Plugins** 页添加。**首次安装**（新包名）需要重启宿主；之后同包名升级通常热生效。
@@ -109,6 +109,7 @@ DSH_HOME="$SB" dsh plugin --profile web install /home/dengnianchen/projects/dsh-
 
 ## 版本
 
+- `0.1.0-beta.1` — 首个 Beta 版：汇总 alpha 阶段功能——左侧栏请求圆环小面板（单行 4 个、名称最多两行、设置入口、整行点击进入主面板）、主面板卡片请求环形图、排队耗时指标（ModelDeploy 与直连 vLLM）、ModelDeploy Cookie 设置页；以及自动发现、掉线保留、无指标卡片等。本版代码与 `0.1.0-alpha.14` 一致，仅版本号与描述更新。
 - `0.1.0-alpha.14` — 主面板卡片新增「排队耗时」指标：ModelDeploy 来源取 `queue_stats.mean_ms`（缺失时用副本 `queue_ms` 平均），直连 vLLM 取 `request_queue_time_seconds` 直方图均值；卡片指标区改为 4 列布局以容纳 7 项指标。
 - `0.1.0-alpha.13` — 侧栏圆环下的服务名称最多显示两行（超出省略）；圆环改为展示最多 4 个已配置 vLLM 服务，即使其中一个暂时没有请求数据也保留灰色圆环，不会再少显示。
 - `0.1.0-alpha.12` — 侧栏圆环下的服务名称字号改为 7px，并显式居中。
