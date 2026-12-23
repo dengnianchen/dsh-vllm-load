@@ -203,6 +203,12 @@ window.__ModuleLoader__.load({
       return { value: String(Math.round(Math.max(0, value))), unit: 'ms' }
     }
 
+    /** @param {number|null|undefined} value - milliseconds. @returns {string} compact duration text. */
+    function formatDurationText(value) {
+      const duration = formatDuration(value)
+      return duration.unit === undefined ? duration.value : `${duration.value} ${duration.unit}`
+    }
+
     /** @param {number|null|undefined} value - queue wait in milliseconds. @returns {'warn'|'error'|undefined} tone. */
     function queueTone(value) {
       if (!Number.isFinite(value)) return undefined
@@ -845,7 +851,7 @@ window.__ModuleLoader__.load({
               shown.map((provider) => h('div', {
                 key: provider.id,
                 className: 'vll-side-cell',
-                title: `${provider.displayName || provider.id} · 处理中 ${formatCount(provider.running)}，排队 ${formatCount(provider.waiting)}`,
+                title: `处理中 ${formatCount(provider.running)}，排队 ${formatCount(provider.waiting)}，排队耗时 ${formatDurationText(provider.queueMs)}`,
               },
                 h(RequestRing, { running: provider.running, waiting: provider.waiting, size: 60, showLabel: false }),
                 h('span', { className: 'vll-side-name' }, provider.displayName || provider.id),
