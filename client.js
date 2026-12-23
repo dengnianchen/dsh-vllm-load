@@ -138,7 +138,6 @@ window.__ModuleLoader__.load({
 .vll-side-tool:hover:not(:disabled){background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary)}
 .vll-side-tool:disabled{opacity:.45;cursor:default}
 .vll-side-tool:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px}
-.vll-side-tool[data-spin="true"] svg{animation:vll-spin .9s linear infinite}
 .vll-side-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px 2px}
 .vll-side-row{display:block;width:100%;min-width:0;padding:0;border:none;border-radius:8px;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}
 .vll-side-row:hover{background:var(--dsw-alias-bg-layer-2)}
@@ -166,6 +165,14 @@ window.__ModuleLoader__.load({
       const date = new Date(value)
       const pad = (part) => String(part).padStart(2, '0')
       return `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`
+    }
+
+    /** @param {number} value - epoch milliseconds. @returns {string} local HH:mm. */
+    function clockMinute(value) {
+      if (!Number.isFinite(value) || value <= 0) return '—'
+      const date = new Date(value)
+      const pad = (part) => String(part).padStart(2, '0')
+      return `${pad(date.getHours())}:${pad(date.getMinutes())}`
     }
 
     /** @param {number|null|undefined} value - finite number or null. @returns {string} integer text with separators. */
@@ -513,25 +520,6 @@ window.__ModuleLoader__.load({
       )
     }
 
-    /** Small refresh glyph for the sidebar panel header. */
-    function SidebarRefreshIcon() {
-      return h('svg', { width: 16, height: 16, viewBox: '0 0 16 16', fill: 'none', 'aria-hidden': 'true' },
-        h('path', {
-          d: 'M13.5 8a5.5 5.5 0 1 1-1.9-4.16',
-          stroke: 'currentColor',
-          strokeWidth: 1.6,
-          strokeLinecap: 'round',
-        }),
-        h('path', {
-          d: 'M13.6 1.9v3.1h-3.1',
-          stroke: 'currentColor',
-          strokeWidth: 1.6,
-          strokeLinecap: 'round',
-          strokeLinejoin: 'round',
-        }),
-      )
-    }
-
     /** Settings gear for the sidebar panel header. */
     function SidebarSettingsIcon() {
       return h('svg', { width: 14, height: 14, viewBox: '0 0 16 16', fill: 'none', 'aria-hidden': 'true' },
@@ -708,19 +696,17 @@ window.__ModuleLoader__.load({
     function SidebarPanel(props) {
       const wide = props.wide !== false
       const [state, setState] = React.useState({ data: null, error: null, loading: true })
-      const [syncing, setSyncing] = React.useState(false)
       const aliveRef = React.useRef(true)
       const intervalRef = React.useRef(2000)
       const timerRef = React.useRef(undefined)
       const controllerRef = React.useRef(undefined)
 
-      const load = React.useCallback(async (force) => {
+      const load = React.useCallback(async () => {
         controllerRef.current?.abort()
         const controller = new AbortController()
         controllerRef.current = controller
-        if (force) setSyncing(true)
         try {
-          const response = await fetch(`${STATE_ROUTE}${force ? '?force=1' : ''}`, {
+          const response = await fetch(STATE_ROUTE, {
             headers: { accept: 'application/json' },
             credentials: 'same-origin',
             cache: 'no-store',
@@ -737,8 +723,6 @@ window.__ModuleLoader__.load({
         } catch (caught) {
           if (!aliveRef.current || controller.signal.aborted) return
           setState((previous) => ({ data: previous.data, error: formatError(caught), loading: false }))
-        } finally {
-          if (aliveRef.current) setSyncing(false)
         }
       }, [])
 
@@ -748,12 +732,12 @@ window.__ModuleLoader__.load({
         let stopped = false
         const tick = async () => {
           if (stopped) return
-          await load(false)
+          await load()
           if (stopped) return
           timerRef.current = window.setTimeout(tick, intervalRef.current)
         }
         const wake = () => {
-          if (!stopped && document.visibilityState === 'visible') void load(false)
+          if (!stopped && document.visibilityState === 'visible') void load()
         }
         void tick()
         document.addEventListener('visibilitychange', wake)
@@ -777,7 +761,7 @@ window.__ModuleLoader__.load({
       const allWithData = shown.length > 0
         && shown.every((provider) => Number.isFinite(provider.running) && Number.isFinite(provider.waiting))
       const stamp = Number.isFinite(data?.generatedAt)
-        ? `更新于 ${clock(data.generatedAt)}`
+        ? `更新于 ${clockMinute(data.generatedAt)}`
         : state.loading
           ? '读取中'
           : '不可用'
@@ -796,9 +780,6 @@ window.__ModuleLoader__.load({
           : shown.length > 0
             ? (allWithData ? '模型服务在线' : '部分模型服务缺少请求数据')
             : '暂无模型服务'
-      const refresh = () => {
-        if (!syncing) void load(true)
-      }
       const open = () => {
         if (typeof props.onOpen === 'function') props.onOpen()
       }
@@ -821,15 +802,6 @@ window.__ModuleLoader__.load({
             h('span', { className: 'vll-side-stamp' }, stamp),
           ),
           h('div', { className: 'vll-side-tools' },
-            h('button', {
-              className: 'vll-side-tool',
-              type: 'button',
-              title: syncing ? '刷新中…' : '刷新模型负载',
-              'aria-label': syncing ? '刷新中' : '刷新模型负载',
-              'data-spin': syncing ? 'true' : 'false',
-              disabled: syncing,
-              onClick: refresh,
-            }, h(SidebarRefreshIcon)),
             h('button', {
               className: 'vll-side-tool',
               type: 'button',

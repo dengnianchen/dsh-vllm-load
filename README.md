@@ -7,7 +7,7 @@
 ## 功能
 
 - **全局入口**：左侧栏「模型负载」一行 + 主面板内容；离开会话也能看到。
-- **左侧栏小面板**：侧栏底部（与 OSS 用量 / 端砚墨点同一区域）显示最多 4 个 vLLM 模型服务的请求圆环（缺少请求数据的服务保留灰色占位，不再被过滤），**一行 4 个、每个占 25% 宽度**；圆环放大到 60px，底下名称用 7px 小字、最多两行居中并省略超出部分。悬停圆环显示处理中、排队和排队耗时（不含名称）。标题行沿用状态点 + 标题 + 更新时间 + 两个小工具按钮的样式：右侧按钮打开「设置 → 模型负载」，整行圆环是一个按钮，点击进入主面板。侧栏收起时隐藏。
+- **左侧栏小面板**：侧栏底部（与 OSS 用量 / 端砚墨点同一区域）显示最多 4 个 vLLM 模型服务的请求圆环（缺少请求数据的服务保留灰色占位，不再被过滤），**一行 4 个、每个占 25% 宽度**；圆环放大到 60px，底下名称用 7px 小字、最多两行居中并省略超出部分。悬停圆环显示处理中、排队和排队耗时（不含名称）。标题行沿用状态点 + 标题 + 更新时间（到分钟）+ 设置按钮的样式：设置按钮打开「设置 → 模型负载」，整行圆环是一个按钮，点击进入主面板。侧栏收起时隐藏。
 - **自动发现**：Host 读取当前 profile 中 `@deepseek-ai/dsh-llm-pi-ai` 的 `providers`，对每个带 `baseURL` 的 route 探测：
   1. `GET {baseURL 去掉 /v1}/metrics`：出现 `vllm:*` 指标即认定为 vLLM；
   2. 否则 `GET {baseURL}/models`：任一模型 `owned_by: "vllm"` 也认定为 vLLM。
@@ -38,7 +38,7 @@
 ## 安装
 
 ```sh
-dsh plugin --profile web install github:dengnianchen/dsh-vllm-load#v0.1.0-beta.2
+dsh plugin --profile web install github:dengnianchen/dsh-vllm-load#v0.1.0-beta.3
 ```
 
 或在 Web GUI 的 **Plugins** 页添加。**首次安装**（新包名）需要重启宿主；之后同包名升级通常热生效。
@@ -109,6 +109,7 @@ DSH_HOME="$SB" dsh plugin --profile web install /home/dengnianchen/projects/dsh-
 
 ## 版本
 
+- `0.1.0-beta.3` — 左侧栏小面板去掉刷新按钮，仅保留设置按钮；更新时间改为只显示到分钟（去掉秒）。
 - `0.1.0-beta.2` — 左侧栏圆环悬停文本去掉服务名称，新增排队耗时。
 - `0.1.0-beta.1` — 首个 Beta 版：汇总 alpha 阶段功能——左侧栏请求圆环小面板（单行 4 个、名称最多两行、设置入口、整行点击进入主面板）、主面板卡片请求环形图、排队耗时指标（ModelDeploy 与直连 vLLM）、ModelDeploy Cookie 设置页；以及自动发现、掉线保留、无指标卡片等。本版代码与 `0.1.0-alpha.14` 一致，仅版本号与描述更新。
 - `0.1.0-alpha.14` — 主面板卡片新增「排队耗时」指标：ModelDeploy 来源取 `queue_stats.mean_ms`（缺失时用副本 `queue_ms` 平均），直连 vLLM 取 `request_queue_time_seconds` 直方图均值；卡片指标区改为 4 列布局以容纳 7 项指标。
