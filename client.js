@@ -14,6 +14,7 @@ window.__ModuleLoader__.load({
     const h = React.createElement
 
     const PANEL_ID = 'vllm-load'
+    const PACKAGE_NAME = '@dyapple/dsh-vllm-load'
     const STATE_ROUTE = '/api/vllm-load/state'
     const SETTINGS_ROUTE = '/api/vllm-load/settings'
     const POLL_MS = 2000
@@ -784,7 +785,7 @@ window.__ModuleLoader__.load({
       const dotNote = error !== null
         ? `读取失败：${error}`
         : loginExpired
-          ? 'ModelDeploy 登录态已失效，请到设置更新登录 Cookie'
+          ? 'ModelDeploy 登录态已失效，请在「插件 → 模型负载」更新登录 Cookie'
           : modelDeployWarning
             ? `ModelDeploy 数据源不可用：${data.modelDeploy.error ?? '未知错误'}`
             : shown.length > 0
@@ -823,12 +824,12 @@ window.__ModuleLoader__.load({
         ),
         loginExpired
           ? h('div', { className: 'vll-side-expired' },
-            h('div', { className: 'vll-side-expired-note' }, 'ModelDeploy 登录态已失效，请到设置更新登录 Cookie。'),
+            h('div', { className: 'vll-side-expired-note' }, 'ModelDeploy 登录态已失效，请在「插件 → 模型负载」更新登录 Cookie。'),
             h('button', {
               className: 'vll-side-full-btn',
               type: 'button',
               onClick: openSettings,
-            }, '去设置更新登录 Cookie'),
+            }, '更新登录 Cookie'),
           )
           : shown.length > 0
           ? h('button', {
@@ -1036,6 +1037,16 @@ window.__ModuleLoader__.load({
       )
     }
 
+    /** Render the settings page only on this bundle's own Plugins detail page. */
+    function PluginSettingsEntry(props) {
+      const subject = props?.subject
+      if (subject === null || typeof subject !== 'object' || subject.kind !== 'bundle' ||
+          subject.pkg === null || typeof subject.pkg !== 'object' || subject.pkg.name !== PACKAGE_NAME) {
+        return null
+      }
+      return h(SettingsPanel, props)
+    }
+
     return {
       inject: ['slots'],
       apply(ctx) {
@@ -1045,32 +1056,16 @@ window.__ModuleLoader__.load({
         }
         const openSettings = () => {
           try {
-            for (const entry of ctx.slots.entriesOfSlot('sidebar.settings')) {
-              const declaration = entry?.store ?? entry?.options?.store
-              if (declaration === undefined) continue
-              const handle = typeof declaration === 'function' ? declaration() : declaration
-              const instance = typeof handle?.create === 'function' ? handle.create() : handle
-              const actions = instance?.actions
-              if (actions === undefined) continue
-              if (typeof actions.openSection === 'function') {
-                actions.openSection(PANEL_ID)
-                return
-              }
-              if (typeof actions.open === 'function') {
-                actions.open()
-                return
-              }
+            const navigation = ctx.get('pluginNavigation')
+            if (navigation !== undefined && navigation !== null && typeof navigation.openBundle === 'function') {
+              navigation.openBundle(PACKAGE_NAME)
+              return
             }
-          } catch {
-            // Fall through to the shell's Settings shortcut.
-          }
+          } catch {}
           try {
-            window.dispatchEvent(new KeyboardEvent('keydown', {
-              key: ',', code: 'Comma', ctrlKey: true, altKey: true, bubbles: true,
-            }))
-          } catch {
-            // No settings surface is available in this shell.
-          }
+            const layout = ctx.get('layout')
+            if (layout !== undefined && typeof layout.selectPanel === 'function') layout.selectPanel('plugins')
+          } catch {}
         }
 
         // Compact sidebar-foot panel: up to four live services' request rings.
@@ -1098,18 +1093,11 @@ window.__ModuleLoader__.load({
           key: PANEL_ID,
         }, Dashboard)), 'vllm-load: dashboard panel')
 
-        ctx.effect(() => ctx.slots.inject('settings.section', () => ctx.slots.register({
-          name: 'settings.section',
+        ctx.effect(() => ctx.slots.inject('plugins.bundle.settings', () => ctx.slots.register({
+          name: 'plugins.bundle.settings',
           id: PANEL_ID,
           order: 80,
-          label: '模型负载',
-        }, SettingsPanel)), 'vllm-load: settings page')
-
-        ctx.effect(() => ctx.slots.inject('settings.section.icon', () => ctx.slots.register({
-          name: 'settings.section.icon',
-          id: PANEL_ID,
-          order: 80,
-        }, PanelIcon)), 'vllm-load: settings icon')
+        }, PluginSettingsEntry)), 'vllm-load: plugin settings page')
       },
     }
   },
