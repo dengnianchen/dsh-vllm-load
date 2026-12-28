@@ -7,7 +7,7 @@
 ## 功能
 
 - **全局入口**：左侧栏「模型负载」一行 + 主面板内容；离开会话也能看到。
-- **左侧栏小面板**：侧栏底部（与 OSS 用量 / 端砚墨点同一区域）显示最多 4 个 vLLM 模型服务的请求圆环（缺少请求数据的服务保留灰色占位，不再被过滤），**一行 4 个、每个占 25% 宽度**；圆环放大到 60px，底下名称用 7px 小字、最多两行居中并省略超出部分。悬停圆环显示处理中、排队和排队耗时（不含名称）。标题行沿用状态点 + 标题 + 更新时间（到分钟）+ 设置按钮的样式：设置按钮打开「设置 → 模型负载」，整行圆环是一个按钮，点击进入主面板。**ModelDeploy 登录态失效时**（Host 报告 `auth`），小面板主体不再显示圆环，改为提示「ModelDeploy 登录态已失效」和一个全宽按钮，点击直接打开「设置 → 模型负载」去更新登录 Cookie。侧栏收起时隐藏。
+- **左侧栏小面板**：侧栏底部（与 OSS 用量 / 端砚墨点同一区域）显示最多 4 个 vLLM 模型服务的请求圆环（缺少请求数据的服务保留灰色占位，不再被过滤），**一行 4 个、每个占 25% 宽度**；圆环放大到 60px，底下名称用 7px 小字、最多两行居中并省略超出部分。悬停圆环显示处理中、排队和排队耗时（不含名称）。标题行沿用状态点 + 标题 + 更新时间（到分钟）+ 设置按钮的样式：设置按钮打开「插件 → 模型负载 → 设置」，整行圆环是一个按钮，点击进入主面板。**ModelDeploy 登录态失效时**（Host 报告 `auth`），小面板主体不再显示圆环，改为提示「ModelDeploy 登录态已失效」和一个全宽按钮，点击直接打开「插件 → 模型负载 → 设置」去更新登录 Cookie。侧栏收起时隐藏。
 - **自动发现**：Host 读取当前 profile 中 `@deepseek-ai/dsh-llm-pi-ai` 的 `providers`，对每个带 `baseURL` 的 route 探测：
   1. `GET {baseURL 去掉 /v1}/metrics`：出现 `vllm:*` 指标即认定为 vLLM；
   2. 否则 `GET {baseURL}/models`：任一模型 `owned_by: "vllm"` 也认定为 vLLM。
@@ -33,12 +33,14 @@
 - **无指标后端**：`/models` 已声明 `owned_by=vllm`、但网关没有暴露 `/metrics` 的后端（例如只代理 `/v1/*` 的智能体中心端点）仍会以灰色「无指标」卡片列出，不计入在线数和合计；卡片说明指标端点状态，不影响推理。
 - **识别透明**：非 vLLM 或无法确认的已配置 provider 折叠在面板底部「其他已配置 provider」里，并显示未被纳入的原因（非 vLLM、需要凭据、无法连接等）。
 - **鉴权**：provider 配置了 `apiKeyEnv` 时，Host 通过 DSH 凭据服务解析（回退到进程环境变量），只用于请求 `/metrics` 和 `/models`；ModelDeploy 登录态用 `modelDeployCookieRef` 指向的凭据解析，只在 Host 侧放进 `Cookie` 请求头。面板快照和浏览器都不包含密钥或 Cookie。
-- **设置页**：**设置 → 模型负载** 可直接修改 ModelDeploy 面板地址，并输入、替换或清除登录 Cookie。Cookie 通过 DSH 凭据服务保存到本机凭据库，输入框只写不回显；也可以继续用 `cordis.patch.yml` 配置 `modelDeployUrl` / `modelDeployCookieRef`。
+- **设置页**：**插件 → 模型负载 → 设置** 可直接修改 ModelDeploy 面板地址，并输入、替换或清除登录 Cookie。Cookie 通过 DSH 凭据服务保存到本机凭据库，输入框只写不回显；也可以继续用 `cordis.patch.yml` 配置 `modelDeployUrl` / `modelDeployCookieRef`。
+
+> DSH 0.4 起设置页迁移到插件面板：打开「插件 → 模型负载 → 设置」。要求 DSH `>=0.4.0-rc.1 <0.5.0-0`。
 
 ## 安装
 
 ```sh
-dsh plugin --profile web install github:dengnianchen/dsh-vllm-load#v0.1.0-beta.4
+dsh plugin --profile web install github:dengnianchen/dsh-vllm-load#v0.1.0-beta.5
 ```
 
 或在 Web GUI 的 **Plugins** 页添加。**首次安装**（新包名）需要重启宿主；之后同包名升级通常热生效。
@@ -69,11 +71,11 @@ dsh plugin --profile web install github:dengnianchen/dsh-vllm-load#v0.1.0-beta.4
 
 ## ModelDeploy 数据源配置
 
-推荐在 **设置 → 模型负载** 里配置：
+推荐在 **插件 → 模型负载 → 设置** 里配置：
 
 1. 在浏览器登录 ModelDeploy 面板。
 2. 打开开发者工具 → **Network**，刷新页面，选中任意请求；在 **Request Headers** 里找到 `Cookie`，复制整行值（形如 `name=value; other=value`，不是单个字段名）。
-3. 打开 DSH **设置 → 模型负载**，在「登录 Cookie」输入框粘贴整行值并保存。地址默认已经填好，无需修改。
+3. 打开 DSH **插件 → 模型负载 → 设置**，在「登录 Cookie」输入框粘贴整行值并保存。地址默认已经填好，无需修改。
 4. 等下一轮刷新（默认 3 秒）或点看板右上角「刷新」。匹配到的智能体中心卡片会出现 `ModelDeploy` 标注和负载数字。
 
 Cookie 只写入本机 DSH 凭据库（默认引用 `MODELDEPLOY_COOKIE`），设置页不会显示已保存的值。也可以不用设置页：在 DSH 凭据存储里创建同名引用，或让 `dsh-web` 宿主进程的环境变量 `MODELDEPLOY_COOKIE` 带上该值。**不要把 Cookie 写进 `cordis.patch.yml`、README 或对话中**。
@@ -109,6 +111,8 @@ DSH_HOME="$SB" dsh plugin --profile web install /home/dengnianchen/projects/dsh-
 
 ## 版本
 
+- `0.1.0-beta.5` — 设置页迁移到插件面板「模型负载 → 设置」页签（`plugins.bundle.settings`，移除 `settings.section` 与图标）；侧栏设置按钮改用 pluginNavigation 跳转插件面板；要求 DSH `>=0.4.0-rc.1`。
+
 - `0.1.0-beta.3` — 左侧栏小面板去掉刷新按钮，仅保留设置按钮；更新时间改为只显示到分钟（去掉秒）。
 - `0.1.0-beta.2` — 左侧栏圆环悬停文本去掉服务名称，新增排队耗时。
 - `0.1.0-beta.1` — 首个 Beta 版：汇总 alpha 阶段功能——左侧栏请求圆环小面板（单行 4 个、名称最多两行、设置入口、整行点击进入主面板）、主面板卡片请求环形图、排队耗时指标（ModelDeploy 与直连 vLLM）、ModelDeploy Cookie 设置页；以及自动发现、掉线保留、无指标卡片等。本版代码与 `0.1.0-alpha.14` 一致，仅版本号与描述更新。
@@ -121,8 +125,8 @@ DSH_HOME="$SB" dsh plugin --profile web install /home/dengnianchen/projects/dsh-
 - `0.1.0-alpha.8` — 左侧栏底部新增模型负载小面板：显示最多 4 个在线服务的请求圆环（2×2 排列），标题行采用 OSS 用量 / 端砚墨点的状态点 + 更新时间 + 工具按钮样式；点击圆环或打开按钮可跳转全局面板。
 - `0.1.0-alpha.7` — 每张 provider 卡片右上角新增请求环形图：绿色表示处理中、黄色表示排队中，中心显示总请求数；`0` 或未知数据时保留环形轨道占位。
 - `0.1.0-alpha.6` — 放大并居中速度表图标：改用接近整圆的仪表弧、指针与刻度，铺满 24×24 画布，不再只占下半部分。
-- `0.1.0-alpha.5` — 左侧栏入口与「设置 → 模型负载」图标统一改为速度表图标，与插件图标风格一致。
-- `0.1.0-alpha.4` — 新增 **设置 → 模型负载** 页面：可直接填写 / 替换 / 清除 ModelDeploy 登录 Cookie，并修改面板地址；Cookie 写入本机 DSH 凭据库（默认 `MODELDEPLOY_COOKIE`），只写不回显。新增 `GET/POST /api/vllm-load/settings` 路由；仅更换 Cookie 时不重启插件。
+- `0.1.0-alpha.5` — 左侧栏入口与「插件 → 模型负载 → 设置」图标统一改为速度表图标，与插件图标风格一致。
+- `0.1.0-alpha.4` — 新增 **插件 → 模型负载 → 设置** 页面：可直接填写 / 替换 / 清除 ModelDeploy 登录 Cookie，并修改面板地址；Cookie 写入本机 DSH 凭据库（默认 `MODELDEPLOY_COOKIE`），只写不回显。新增 `GET/POST /api/vllm-load/settings` 路由；仅更换 Cookie 时不重启插件。
 - `0.1.0-alpha.3` — 新增可选的 ModelDeploy 数据源：通过 `modelDeployCookieRef` 指定的凭据读取 `/data`，按网关 host 自动匹配智能体中心等网关型 vLLM provider，映射运行 / 排队、KV 缓存、生成 / 输入吞吐与前缀命中率；未配置凭据或登录态失效时在面板顶部提示。新增 `modelDeployUrl`、`modelDeployCookieRef` 配置项。
 - `0.1.0-alpha.2` — 区分「指标不可用」与「服务故障」：`/models` 声明为 vLLM 但网关未暴露 `/metrics` 的后端显示灰色「无指标」卡片，不再误报为鉴权失败；只有曾经拿到过指标的服务掉线时才显示红色故障卡片。
 - `0.1.0-alpha.1` — 首个版本：左侧栏「模型负载」全局面板；自动发现 llm-pi-ai 中配置的 vLLM provider；展示运行 / 排队请求、KV 缓存、生成 / 输入吞吐、前缀缓存命中率与趋势；支持 include / exclude、掉线保留与底部未纳入说明。
